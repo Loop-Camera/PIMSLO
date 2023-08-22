@@ -27,26 +27,28 @@ sudo systemctl start rclone-automount
 sudo systemctl enable rclone-automount
 sudo systemctl start rclone-webui
 sudo systemctl enable rclone-webui
+sudo systemctl status rclone-automount
+sudo systemctl status rclone-webui
 
-# Install packages related to the Moment python executable
+# Install packages related to the ReMix3D python executable
 echo  "[DEBUG]:Installing Pip Requirements"
 python3 -m pip install --upgrade pip
-python3 -m pip install -r requirements.txt
 python3 -m pip install --upgrade Pillow
 
 # Set up GPIO
 echo  "[DEBUG]:Installing GPIO Requirements"
 sudo pip3 install --upgrade setuptools
+python3 -m pip install -r requirements.txt
 sudo apt-get install -y i2c-tools libgpiod-dev
 python3 -m pip install --upgrade --force-reinstall adafruit-blinka
 sudo python3 -m pip install --upgrade --force-reinstall adafruit-blinka --ignore-installed RPi.GPIO
 
 # Set up Unclutter
 echo  "[DEBUG]:Unclutter for Mouse"
-sudo apt install unclutter
+sudo apt install unclutter -y
 
 #mDNS
 echo  "[DEBUG]:Avahi Daemon Install"
-sudo apt-get update && sudo apt-get install avahi-daemon
+sudo apt-get install avahi-daemon -y
 sudo systemctl status avahi-daemon
 sudo systemctl enable avahi-daemon
