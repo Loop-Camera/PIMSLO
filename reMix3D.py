@@ -90,7 +90,9 @@ class ReMix3D:
             else:
                 print("(record_video) Value hasn't changed, stopping recording")
                 # To stop the recording, send a keyboard interrupt to the process.
-                recording_thread.join(timeout=0.1)  # Give some time for the thread to finish
+                recording_thread.join(timeout=0.5)  # Give some time for the thread to finish
+                time.sleep(1)
+                subprocess.Popen(['pkill', 'libcamera-vid']).wait()
                 break
 
 
@@ -160,6 +162,10 @@ class ReMix3D:
 if __name__ == '__main__':
     try:
         print("Running ReMix3D Application")
+        # Close any lingering instance of libcamera-vid
+        subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+        # Close any lingering instance of ffmpeg
+        subprocess.Popen(['pkill', 'ffmpeg']).wait()
         remix_3D = ReMix3D()
         remix_3D.process_video()
     except KeyboardInterrupt:
