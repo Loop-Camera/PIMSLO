@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import subprocess
+import threading
 import board
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
@@ -61,26 +62,40 @@ class ReMix3D:
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
 
-    def record_video(self):
-        # Start recording without specifying a duration so it keeps recording
-        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
-        recording_process = subprocess.Popen(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
-        
-        previous_value = self.encoder.position
-        time.sleep(5)  # Wait for 1 second before first check
 
-        while True:
-            current_value = self.encoder.position
-            if current_value != previous_value:
-                # If value has changed, update the previous_value and wait for another half a second
-                previous_value = current_value
-                time.sleep(1)
-            else:
-                # If value hasn't changed, stop recording and break the loop
-                recording_process.terminate()
-                break
+def record_video(self):
+    print("(record_video) Starting Recording")
+
+    self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
+
+    def start_recording():
+        subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path])
+
+    # Start the recording in a separate thread
+    recording_thread = threading.Thread(target=start_recording)
+    recording_thread.start()
+
+    previous_value = self.encoder.position
+    print(f"(record_video) previous_value: {previous_value}")
+    time.sleep(5)
+
+    print("(record_video) Recording Video")
+    while True:
+        current_value = self.encoder.position
+        print(f"(record_video) current_value: {current_value}, previous_value: {previous_value}")
+
+        if int(current_value) != int(previous_value):
+            previous_value = current_value
+            time.sleep(1)
+        else:
+            print("(record_video) Value hasn't changed, stopping recording")
+            # To stop the recording, send a keyboard interrupt to the process.
+            recording_thread.join(timeout=0.1)  # Give some time for the thread to finish
+            break
+
 
     def crop_video(self):
+        print("(crop_video) Cropping Video")
         video_names = ["top_left", "top_right", "bottom_left", "bottom_right"]
         crop_commands = [
                 f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
