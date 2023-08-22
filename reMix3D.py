@@ -63,35 +63,35 @@ class ReMix3D:
         os.makedirs(self.video_final_dir, exist_ok=True)
 
 
-def record_video(self):
-    print("(record_video) Starting Recording")
+    def record_video(self):
+        print("(record_video) Starting Recording")
 
-    self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
+        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
-    def start_recording():
-        subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'])
+        def start_recording():
+            subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'])
 
-    # Start the recording in a separate thread
-    recording_thread = threading.Thread(target=start_recording)
-    recording_thread.start()
+        # Start the recording in a separate thread
+        recording_thread = threading.Thread(target=start_recording)
+        recording_thread.start()
 
-    previous_value = self.encoder.position
-    print(f"(record_video) previous_value: {previous_value}")
-    time.sleep(5)
+        previous_value = self.encoder.position
+        print(f"(record_video) previous_value: {previous_value}")
+        time.sleep(5)
 
-    print("(record_video) Recording Video")
-    while True:
-        current_value = self.encoder.position
-        print(f"(record_video) current_value: {current_value}, previous_value: {previous_value}")
+        print("(record_video) Recording Video")
+        while True:
+            current_value = self.encoder.position
+            print(f"(record_video) current_value: {current_value}, previous_value: {previous_value}")
 
-        if int(current_value) != int(previous_value):
-            previous_value = current_value
-            time.sleep(1)
-        else:
-            print("(record_video) Value hasn't changed, stopping recording")
-            # To stop the recording, send a keyboard interrupt to the process.
-            recording_thread.join(timeout=0.1)  # Give some time for the thread to finish
-            break
+            if int(current_value) != int(previous_value):
+                previous_value = current_value
+                time.sleep(1)
+            else:
+                print("(record_video) Value hasn't changed, stopping recording")
+                # To stop the recording, send a keyboard interrupt to the process.
+                recording_thread.join(timeout=0.1)  # Give some time for the thread to finish
+                break
 
 
     def crop_video(self):
