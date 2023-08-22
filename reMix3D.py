@@ -24,15 +24,11 @@ class ReMix3D:
 
     def setup_gpio(self):
         try:
-            self.i2c = I2C(3)
+            self.i2c = I2C(1)
             print("(setup_gpio) Setup i2c")
         except Exception as e:
             print(f"(setup_gpio) Error initializing I2C: {e}. Trying different I2C bus.")
-            try:
-                self.i2c = board.I2C()  # uses board.SCL and board.SDA
-            except Exception as e:
-                print(f"(setup_gpio) Error initializing I2C: {e}, failing")
-                sys.exit(1)
+            sys.exit(1)
 
         try:
             # For Rotary Encoder
@@ -68,17 +64,17 @@ class ReMix3D:
     def record_video(self):
         # Start recording without specifying a duration so it keeps recording
         self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
-        recording_process = subprocess.Popen(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        recording_process = subprocess.Popen(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
         
         previous_value = self.encoder.position
-        time.sleep(1)  # Wait for 1 second before first check
+        time.sleep(5)  # Wait for 1 second before first check
 
         while True:
             current_value = self.encoder.position
             if current_value != previous_value:
                 # If value has changed, update the previous_value and wait for another half a second
                 previous_value = current_value
-                time.sleep(0.5)
+                time.sleep(1)
             else:
                 # If value hasn't changed, stop recording and break the loop
                 recording_process.terminate()
