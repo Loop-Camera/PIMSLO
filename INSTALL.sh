@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# Change the splash screen
+sudo cp assets/background.png /usr/share/plymouth/themes/pix/splash.png
+
+# Change the background image
+cp assets/background.jpg ~
+DISPLAY=:0 pcmanfm --set-wallpaper /home/pi/background.jpg
+
+# Install Pisugar
+echo "[DEBUG]:Install Pisugar:"
+curl http://cdn.pisugar.com/release/pisugar-power-manager.sh | sudo bash
+
+# Install Rclone
+echo "[DEBUG]:Install Rclone:"
+mkdir -p /home/pi/drive/Garage_Videos
+curl https://rclone.org/install.sh | sudo bash
+
+# Configure Rclone (which could be done via the web-interface?)
+echo "[DEBUG]:Install Rclone Config:"
+sudo mkdir -p /home/pi/.config/rclone/
+sudo cp -rf config/rclone.config /home/pi/.config/rclone/
+
+# Remember to name it "MemoryDevice" also remember to not change the root directory of the mount point
+sudo install -m 644 *.service /etc/systemd/system/ 
+sudo systemctl start rclone-automount
+sudo systemctl enable rclone-automount
+sudo systemctl start rclone-webui
+sudo systemctl enable rclone-webui
+
+# Install packages related to the Moment python executable
+echo  "[DEBUG]:Installing Pip Requirements"
+python3 -m pip install --upgrade pip
+python3 -m pip install -r requirements.txt
+python3 -m pip install --upgrade Pillow
+
+# Set up GPIO
+echo  "[DEBUG]:Installing GPIO Requirements"
+sudo pip3 install --upgrade setuptools
+sudo apt-get install -y i2c-tools libgpiod-dev
+python3 -m pip install --upgrade --force-reinstall adafruit-blinka
+sudo python3 -m pip install --upgrade --force-reinstall adafruit-blinka --ignore-installed RPi.GPIO
+
+# Set up Unclutter
+echo  "[DEBUG]:Unclutter for Mouse"
+sudo apt install unclutter
+
+#mDNS
+echo  "[DEBUG]:Avahi Daemon Install"
+sudo apt-get update && sudo apt-get install avahi-daemon
+sudo systemctl status avahi-daemon
+sudo systemctl enable avahi-daemon

@@ -1,0 +1,5 @@
+Adafruit-Blinka
+adafruit-circuitpython-busdevice
+Adafruit-PlatformDetect
+RPi.GPIO
+adafruit-circuitpython-seesaw

@@ -1,78 +1,156 @@
 import os
+import sys
 import time
 import subprocess
-#import picamera
+from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
+from adafruit_extended_bus import ExtendedI2C as I2C
 
-# Settings
-resolution = (3840, 2160)
-framerate = 21
-recording_duration = 2  # in seconds
-current_date = time.strftime("%Y%m%d_%H%M%S")
+class ReMix3D:
+    def __init__(self, resolution=(1920, 1080), framerate=21):
+        self.resolution = resolution
+        self.framerate = framerate
+        self.current_date = time.strftime("%Y%m%d_%H%M%S")
+        
+        # Initialize GPIOs and peripherals
+        self.setup_gpio()
 
-print(current_date)
-# Directories
-pic_dir = f"/home/pi/Pictures/raw/{current_date}"
-video_raw_dir = f"/home/pi/Videos/raw/{current_date}"
-video_final_dir = "/home/pi/Videos/final"
+        # Directory settings
+        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
+        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+        self.video_final_dir = "/home/pi/Videos/final"
+        self.setup_directories()
+        print("Setup Complete")
 
-# Create directories if they don't exist
-os.makedirs(pic_dir, exist_ok=True)
-os.makedirs(video_raw_dir, exist_ok=True)
-os.makedirs(video_final_dir, exist_ok=True)
+    def setup_gpio(self):
+        try:
+            self.i2c = I2C(3)
+            print("(setup_gpio) Setup i2c")
+        except Exception as e:
+            print(f"(setup_gpio) Error initializing I2C: {e}")
+            sys.exit(1)
 
-# Record the video
-video_combined_path = os.path.join(video_raw_dir, "combined_video.h264")
-#with picamera.PiCamera(resolution=resolution, framerate=framerate) as camera:
-#    camera.start_preview()
-#    time.sleep(2)  # 2 seconds of preview
-#    camera.start_recording(video_combined_path)
-#    time.sleep(recording_duration)
-#    camera.stop_recording()
-#    camera.stop_preview()
-subprocess.call(['libcamera-vid', '-t', '4000','--width', '1920', '--height', '1080', '-o', video_combined_path])
-# Split the combined video into four parts
-video_names = ["top_left", "top_right", "bottom_left", "bottom_right"]
-crop_commands = [
-    f'ffmpeg -hide_banner -loglevel error -i {video_combined_path} -vf "crop=960:540:0:0" -c:v libx264 {os.path.join(video_raw_dir, "top_left.mp4")}',
-    f'ffmpeg -hide_banner -loglevel error -i {video_combined_path} -vf "crop=960:540:960:0" -c:v libx264 {os.path.join(video_raw_dir, "top_right.mp4")}',
-    f'ffmpeg -hide_banner -loglevel error -i {video_combined_path} -vf "crop=960:540:0:540" -c:v libx264 {os.path.join(video_raw_dir, "bottom_left.mp4")}',
-    f'ffmpeg -hide_banner -loglevel error -i {video_combined_path} -vf "crop=960:540:960:540" -c:v libx264 {os.path.join(video_raw_dir, "bottom_right.mp4")}'
-]
+        try:
+            # For Rotary Encoder
+            self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
+            self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
+            self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
+            print("(setup_gpio) Rotary Encoder Enabled")
+        except Exception as e:
+            print(f"(setup_gpio) Error initializing Rotary Encoder: {e}")
+            sys.exit(1)
 
-print("Cropping Video")
-for command in crop_commands:
-    subprocess.run(command, shell=True)
+        try:
+            # Neopixel
+            self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
+            print("(setup_gpio) Neopixel Enabled")
+        except Exception as e:
+            print(f"(setup_gpio) Error initializing Neopixel: {e}")
+            sys.exit(1)
 
-# Extract frames from each video
-for video_name in video_names:
-    video_path = os.path.join(video_raw_dir, f"{video_name}.mp4")
-    frame_dir = os.path.join(pic_dir, f"{video_name}_frames")
-    os.makedirs(frame_dir, exist_ok=True)
-    print("extracting frames")
-    subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps=15" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
+        try:
+            self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
+            print("(setup_gpio) Finish Adding Event Detects")
+        except Exception as e:
+            print(f"(setup_gpio) Error initializing Incremental Encoder: {e}")
+            sys.exit(1)
 
-# Reorder frames in the desired sequence
-frames = []
-frame_dirs = [os.path.join(pic_dir, f"{video_name}_frames") for video_name in video_names]
-frame_count = len(os.listdir(frame_dirs[0]))
 
-print('Reording Frames')
-for i in range(1, frame_count + 1):
-    for frame_dir in frame_dirs:
-        frames.append(os.path.join(frame_dir, f"frame{i:04d}.png"))
+    def setup_directories(self):
+        os.makedirs(self.pic_dir, exist_ok=True)
+        os.makedirs(self.video_raw_dir, exist_ok=True)
+        os.makedirs(self.video_final_dir, exist_ok=True)
 
-# Save the list of ordered frames to a text file
-print("Writing Frame Order to Text File")
-frame_list_path = os.path.join(video_raw_dir, "frame_list.txt")
-with open(frame_list_path, "w") as f:
-    for frame in frames:
-        f.write(f"file '{frame}'\n")
-print("Making Final Video")
-# Combine the frames into the final video
-final_video_path = os.path.join(video_final_dir, f"{current_date}_spliced_video.mp4")
-subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" {final_video_path}', shell=True)
+    def record_video(self):
+        # Start recording without specifying a duration so it keeps recording
+        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
+        recording_process = subprocess.Popen(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        
+        previous_value = self.encoder.position
+        time.sleep(1)  # Wait for 1 second before first check
 
-# Cleanup: delete raw pictures and videos
-subprocess.run(f"rm -r {pic_dir}", shell=True)
-subprocess.run(f"rm -r {video_raw_dir}", shell=True)
+        while True:
+            current_value = self.encoder.position
+            if current_value != previous_value:
+                # If value has changed, update the previous_value and wait for another half a second
+                previous_value = current_value
+                time.sleep(0.5)
+            else:
+                # If value hasn't changed, stop recording and break the loop
+                recording_process.terminate()
+                break
 
+    def crop_video(self):
+        video_names = ["top_left", "top_right", "bottom_left", "bottom_right"]
+        crop_commands = [
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:960:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_right.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:0:540" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:960:540" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_right.mp4")}'
+        ]
+
+        print("Cropping Video")
+        for command in crop_commands:
+            subprocess.run(command, shell=True)
+        return video_names
+
+    def extract_frames(self, video_names):
+        for video_name in video_names:
+            video_path = os.path.join(self.video_raw_dir, f"{video_name}.mp4")
+            frame_dir = os.path.join(self.pic_dir, f"{video_name}_frames")
+            os.makedirs(frame_dir, exist_ok=True)
+            print("extracting frames")
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps=15" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
+
+    def reorder_and_combine_frames(self, video_names):
+        frames = []
+        frame_dirs = [os.path.join(self.pic_dir, f"{video_name}_frames") for video_name in video_names]
+        frame_count = len(os.listdir(frame_dirs[0]))
+
+        print('Reordering Frames')
+        for i in range(1, frame_count + 1):
+            for frame_dir in frame_dirs:
+                frames.append(os.path.join(frame_dir, f"frame{i:04d}.png"))
+
+        # Save the list of ordered frames to a text file
+        print("Writing Frame Order to Text File")
+        frame_list_path = os.path.join(self.video_raw_dir, "frame_list.txt")
+        with open(frame_list_path, "w") as f:
+            for frame in frames:
+                f.write(f"file '{frame}'\n")
+        print("Making Final Video")
+        final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}_spliced_video.mp4")
+        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" {final_video_path}', shell=True)
+
+    def cleanup(self):
+        subprocess.run(f"rm -r {self.pic_dir}", shell=True)
+        subprocess.run(f"rm -r {self.video_raw_dir}", shell=True)
+
+    def is_button_pressed(self):
+        return not self.rotary_encoder_button.value
+
+    def process_video(self):
+        print("Waiting for button press to start recording...")
+        while not self.is_button_pressed():
+            time.sleep(0.1)  # Check every 100 milliseconds
+
+        print("Button pressed! Starting recording...")
+        self.record_video()
+        video_names = self.crop_video()
+        self.extract_frames(video_names)
+        self.reorder_and_combine_frames(video_names)
+        self.cleanup()
+
+
+if __name__ == '__main__':
+    try:
+        print("Running ReMix3D Application")
+        remix_3D = ReMix3D()
+        remix_3D.process_video()
+    except KeyboardInterrupt:
+        print("CTRL+C Pressed (Keyboard Interrupt)")
+        # Close any lingering instance of libcamera-vid
+        subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+        # Close any lingering instance of ffmpeg
+        subprocess.Popen(['pkill', 'ffmpeg']).wait()
+        print("Closed libcamera-vid, ffmpeg, and exiting...")
+        sys.exit(0)
