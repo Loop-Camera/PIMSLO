@@ -3,3 +3,4 @@ adafruit-circuitpython-busdevice
 Adafruit-PlatformDetect
 RPi.GPIO
 adafruit-circuitpython-seesaw
+adafruit_extended_bus

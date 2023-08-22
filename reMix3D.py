@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import subprocess
+import board
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
 
@@ -26,8 +27,12 @@ class ReMix3D:
             self.i2c = I2C(3)
             print("(setup_gpio) Setup i2c")
         except Exception as e:
-            print(f"(setup_gpio) Error initializing I2C: {e}")
-            sys.exit(1)
+            print(f"(setup_gpio) Error initializing I2C: {e}. Trying different I2C bus.")
+            try:
+                self.i2c = board.I2C()  # uses board.SCL and board.SDA
+            except Exception as e:
+                print(f"(setup_gpio) Error initializing I2C: {e}, failing")
+                sys.exit(1)
 
         try:
             # For Rotary Encoder
