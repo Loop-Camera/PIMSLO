@@ -75,7 +75,7 @@ class ReMix3D:
 
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
-        await asyncio.sleep(5)  # Wait for 5 seconds before first check
+        await asyncio.sleep(15)  # Wait for 5 seconds before first check
 
         print("(record_video) Recording Video")
         while True:
@@ -87,7 +87,7 @@ class ReMix3D:
                 await asyncio.sleep(1)
             else:
                 print("(record_video) Value hasn't changed, stopping recording")
-                process.send_signal(signal.SIGINT)
+                process.send_signal(signal.SIGTERM)
                 await process.wait()  # Wait for the process to finish
                 break
 
