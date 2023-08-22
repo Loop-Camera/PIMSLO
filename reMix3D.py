@@ -3,6 +3,8 @@ import sys
 import time
 import subprocess
 import threading
+import asyncio
+import signal
 import board
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
@@ -63,36 +65,30 @@ class ReMix3D:
         os.makedirs(self.video_final_dir, exist_ok=True)
 
 
-    def record_video(self):
+    async def record_video(self):
         print("(record_video) Starting Recording")
-
         self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
-        def start_recording():
-            subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'])
-
-        # Start the recording in a separate thread
-        recording_thread = threading.Thread(target=start_recording)
-        recording_thread.start()
+        process = await asyncio.create_subprocess_exec(
+            'libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
+        )
 
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
-        time.sleep(5)
+        await asyncio.sleep(5)  # Wait for 5 seconds before first check
 
         print("(record_video) Recording Video")
         while True:
             current_value = self.encoder.position
             print(f"(record_video) current_value: {current_value}, previous_value: {previous_value}")
-
+            
             if int(current_value) != int(previous_value):
                 previous_value = current_value
-                time.sleep(1)
+                await asyncio.sleep(1)
             else:
                 print("(record_video) Value hasn't changed, stopping recording")
-                # To stop the recording, send a keyboard interrupt to the process.
-                recording_thread.join(timeout=0.5)  # Give some time for the thread to finish
-                time.sleep(1)
-                subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+                process.send_signal(signal.SIGINT)
+                await process.wait()  # Wait for the process to finish
                 break
 
 
@@ -152,7 +148,7 @@ class ReMix3D:
             time.sleep(0.1)  # Check every 100 milliseconds
 
         print("Button pressed! Starting recording...")
-        self.record_video()
+        asyncio.run(self.record_video())
         video_names = self.crop_video()
         self.extract_frames(video_names)
         self.reorder_and_combine_frames(video_names)
