@@ -69,7 +69,7 @@ def record_video(self):
     self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
     def start_recording():
-        subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path])
+        subprocess.run(['libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'])
 
     # Start the recording in a separate thread
     recording_thread = threading.Thread(target=start_recording)
