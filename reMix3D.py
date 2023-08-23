@@ -232,8 +232,8 @@ class ReMix3D(threading.Thread):
         subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" {final_video_path}', shell=True)
 
     def cleanup(self):
-        subprocess.run(f"rm -r {self.pic_dir}", shell=True)
-        subprocess.run(f"rm -r {self.video_raw_dir}", shell=True)
+        subprocess.run(f"rm -r /home/pi/Pictures/raw/", shell=True)
+        subprocess.run(f"rm -r /home/pi/Videos/raw/", shell=True)
 
     def is_button_pressed(self):
         return not self.rotary_encoder_button.value
