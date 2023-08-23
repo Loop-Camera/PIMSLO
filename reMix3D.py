@@ -51,9 +51,8 @@ class ReMix3D(threading.Thread):
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
         self.video_final_dir = "/home/pi/Videos/final"
         
-        # cleanup old files
+        # cleanup old files and setup new directories
         self.cleanup()
-        
         self.setup_directories()
         
         self.app = App(layout="grid", title="Remix3D",
@@ -66,30 +65,10 @@ class ReMix3D(threading.Thread):
 
     def initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
-        self.interrupt = False
-        global IP_ADDR
-        # Pull all the Network Information
-        gw = popen("ip -4 route show default").read().split()
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect((gw[2], 0))
-            IP_ADDR = str(s.getsockname()[0])
-            self.gateway = gw[2]
-            self.host = socket.gethostname()
-            self.ssid = popen("iwgetid -r").read()
-            self.wifi_error = False
-        except IndexError:
-            IP_ADDR = "192.168.1.1"
-            self.gateway = "192.168.1.1"
-            self.ssid = "ReMix3D"
-            self.host = socket.gethostname()
-            self.moment_wifi_conf = popen(
-                "pm2 restart sol-wifi-conf --no-autorestart").read()
-            self.wifi_error = True
             
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
         # Create buttons with width and height to fill their grid cells
-        btn_width = 40  # half of 800, which is the app's width
+        btn_width = 45  # half of 800, which is the app's width
         btn_height = 10  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
@@ -113,13 +92,34 @@ class ReMix3D(threading.Thread):
         menu_box.tk.grid_rowconfigure(1, weight=1)
         menu_box.tk.grid_columnconfigure(0, weight=1)
         menu_box.tk.grid_columnconfigure(1, weight=1)
-        # self.battery = Text(self.app, color="white", grid=[
-        #         2, 0], text=get_battery(), size=26)
+        
+        time.sleep(5)
+        self.interrupt = False
+        global IP_ADDR
+        # Pull all the Network Information
+        gw = popen("ip -4 route show default").read().split()
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((gw[2], 0))
+            IP_ADDR = str(s.getsockname()[0])
+            self.gateway = gw[2]
+            self.host = socket.gethostname()
+            self.ssid = popen("iwgetid -r").read()
+            self.wifi_error = False
+        except IndexError:
+            IP_ADDR = "192.168.1.1"
+            self.gateway = "192.168.1.1"
+            self.ssid = "ReMix3D"
+            self.host = socket.gethostname()
+            self.moment_wifi_conf = popen(
+                "pm2 restart sol-wifi-conf --no-autorestart").read()
+            self.wifi_error = True
+        self.battery = Text(self.app, color="white", grid=[
+                2, 0], text=get_battery(), size=26)
         
         
         
     def run(self):
-        time.sleep(5)
         self.initialize_main_menu()
         self.app.display()
         time.sleep(5)
@@ -212,7 +212,7 @@ class ReMix3D(threading.Thread):
         print("Cropping Video")
         for command in crop_commands:
             subprocess.run(command, shell=True)
-            time.sleep(2)
+            time.sleep(1)
         return video_names
 
     def extract_frames(self, video_names):
@@ -222,7 +222,7 @@ class ReMix3D(threading.Thread):
             os.makedirs(frame_dir, exist_ok=True)
             print("extracting frames")
             subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps=15" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
-            time.sleep(2)
+            time.sleep(1)
 
     def reorder_and_combine_frames(self, video_names):
         frames = []
@@ -267,13 +267,20 @@ class ReMix3D(threading.Thread):
             else:
                 print("(process_video) Value hasn't changed, stopping recording")
                 self.kill_recording()
-                time.sleep(5)
+                time.sleep(3)
                 print("(process_video) Allow time for video to finish encoding")
                 break
         video_names = self.crop_video()
+        self.green_led_on(0.1)
         self.extract_frames(video_names)
+        self.green_led_on(0.3)
         self.reorder_and_combine_frames(video_names)
+        self.green_led_on(0.5)
+        # cleanup old files and setup new directories
         self.cleanup()
+        self.setup_directories()
+        time.sleep(1)
+        self.led_off()
 
 
 if __name__ == '__main__':
