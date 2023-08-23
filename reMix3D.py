@@ -89,8 +89,8 @@ class ReMix3D(threading.Thread):
             
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
         # Create buttons with width and height to fill their grid cells
-        btn_width = 38  # half of 800, which is the app's width
-        btn_height = 12  # half of 400, which is the approx app's height
+        btn_width = 40  # half of 800, which is the app's width
+        btn_height = 10  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
         self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
@@ -193,7 +193,7 @@ class ReMix3D(threading.Thread):
         print("(record_video) Starting Recording")
 
         self.video_process = subprocess.Popen(
-            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + '--fullscreen',
+            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + ' --fullscreen',
             shell=True)
         self.red_led_on()
         self.recording = True
@@ -254,17 +254,16 @@ class ReMix3D(threading.Thread):
     def process_video(self):
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-        time.sleep(10)
         previous_value = self.encoder.position
         print(f"(process_video) previous_value: {previous_value}")
         print("(process_video) Recording Video")
+        time.sleep(7)
         while True:
+            time.sleep(1)
             current_value = self.encoder.position
             print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
-            
             if int(current_value) != int(previous_value):
                 previous_value = current_value
-                time.sleep(1)
             else:
                 print("(process_video) Value hasn't changed, stopping recording")
                 self.kill_recording()
