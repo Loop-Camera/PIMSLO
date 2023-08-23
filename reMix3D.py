@@ -92,10 +92,10 @@ class ReMix3D(threading.Thread):
         btn_width = 38  # half of 800, which is the app's width
         btn_height = 12  # half of 400, which is the approx app's height
 
-        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0])
-        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1])
-        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0])
-        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1])
+        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
+        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
+        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0], width=btn_width, height=btn_height)
+        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1], width=btn_width, height=btn_height)
         
         self.video_btn.text_color = "white"
         self.picture_btn.text_color = "white"
