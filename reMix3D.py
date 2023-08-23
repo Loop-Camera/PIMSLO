@@ -20,13 +20,14 @@ class ReMix3D(threading.Thread):
         # Initialize GPIOs and peripherals
         self.setup_gpio()
         
-        # cleanup old files
-        self.cleanup()
-        
         # Directory settings
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
         self.video_final_dir = "/home/pi/Videos/final"
+        
+        # cleanup old files
+        self.cleanup()
+        
         self.setup_directories()
         print("Setup Complete")
 
