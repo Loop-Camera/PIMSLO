@@ -87,8 +87,16 @@ class ReMix3D(threading.Thread):
         menu_box.tk.grid_rowconfigure(1, weight=1)
         menu_box.tk.grid_columnconfigure(0, weight=1)
         menu_box.tk.grid_columnconfigure(1, weight=1)
-        
+        self.battery = Text(self.app, color="white", grid=[
+                0, 2], text="\n"+ get_battery(), size=18)
+
+    def update_battery_text(self):
         time.sleep(5)
+        while True:
+            self.battery.value = "\n" + get_battery()
+            time.sleep(5)
+
+    def check_wifi(self):
         self.interrupt = False
         global IP_ADDR
         # Pull all the Network Information
@@ -109,20 +117,14 @@ class ReMix3D(threading.Thread):
             self.moment_wifi_conf = popen(
                 "pm2 restart sol-wifi-conf --no-autorestart").read()
             self.wifi_error = True
-        self.battery = Text(self.app, color="white", grid=[
-                0, 2], text="\n"+ get_battery(), size=20)
-
-    def update_battery_text(self):
-        while True:
-            self.battery.value = "\n" + get_battery()
-            time.sleep(5)
 
     def run(self):
         self.initialize_main_menu()
-        time.sleep(5)
         self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
         self.battery_thread.start()
         self.app.display()
+        time.sleep(5)
+        self.check_wifi()
         
     def kill_recording(self):
         print("Killing Recording...")
