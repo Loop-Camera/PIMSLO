@@ -52,3 +52,6 @@ echo  "[DEBUG]:Avahi Daemon Install"
 sudo apt-get install avahi-daemon -y
 sudo systemctl status avahi-daemon
 sudo systemctl enable avahi-daemon
+
+# netcat
+sudo apt-get install -y netcat

@@ -45,7 +45,7 @@ class ReMix3D(threading.Thread):
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
-        
+        self.led_off()
         # Directory settings
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
@@ -89,8 +89,8 @@ class ReMix3D(threading.Thread):
             
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
         # Create buttons with width and height to fill their grid cells
-        btn_width = 400  # half of 800, which is the app's width
-        btn_height = 200  # half of 400, which is the approx app's height
+        btn_width = 100  # half of 800, which is the app's width
+        btn_height = 100  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
         self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
@@ -186,7 +186,6 @@ class ReMix3D(threading.Thread):
 
     def record_video(self):
         print("(record_video) Starting Recording")
-        time.sleep(1.5)
 
         self.video_process = subprocess.Popen(
             'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + '--fullscreen',
@@ -194,7 +193,6 @@ class ReMix3D(threading.Thread):
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE,
             stderr=subprocess.PIPE)
-        time.sleep(5)  # Wait for 5 seconds
         self.red_led_on()
         self.recording = True
 
@@ -252,7 +250,7 @@ class ReMix3D(threading.Thread):
     def process_video(self):
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-
+        time.sleep(5)
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
         print("(record_video) Recording Video")
