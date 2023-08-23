@@ -6,31 +6,8 @@ import threading
 import asyncio
 import signal
 import board
-import tkinter as tk
-from tkinter import ttk
-
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-
-class ReMix3DGUI(tk.Tk):
-    def __init__(self, app):
-        super().__init__()
-        self.app = app
-        self.title("ReMix3D")
-        self.geometry("800x480")  # Assuming a standard Raspberry Pi touchscreen resolution
-        self.attributes('-fullscreen', True)  # Open in fullscreen
-        
-        # Create buttons
-        self.video_btn = ttk.Button(self, text="Video", command=self.app.process_video)
-        self.picture_btn = ttk.Button(self, text="Picture")
-        self.gallery_btn = ttk.Button(self, text="Gallery")
-        self.settings_btn = ttk.Button(self, text="Settings")
-        
-        # Position buttons in their respective quadrants
-        self.video_btn.place(relx=0.25, rely=0.25, anchor=tk.CENTER)
-        self.picture_btn.place(relx=0.75, rely=0.25, anchor=tk.CENTER)
-        self.gallery_btn.place(relx=0.25, rely=0.75, anchor=tk.CENTER)
-        self.settings_btn.place(relx=0.75, rely=0.75, anchor=tk.CENTER)
 
 class ReMix3D:
     def __init__(self, resolution=(1920, 1080), framerate=21):
@@ -87,20 +64,19 @@ class ReMix3D:
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
 
-    def record_video(self):
-    # async def record_video(self):
+
+    async def record_video(self):
         print("(record_video) Starting Recording")
         self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
-        # process = await asyncio.create_subprocess_exec(
-        #     'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
-        # )
-        recording_process = subprocess.Popen(['libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
-        
+        process = await asyncio.create_subprocess_exec(
+            'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
+        )
+
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
-        # await asyncio.sleep(5)  # Wait for 5 seconds before first check
-        time.sleep(5)
+        await asyncio.sleep(5)  # Wait for 5 seconds before first check
+
         print("(record_video) Recording Video")
         while True:
             current_value = self.encoder.position
@@ -108,13 +84,11 @@ class ReMix3D:
             
             if int(current_value) != int(previous_value):
                 previous_value = current_value
-                # await asyncio.sleep(1)
-                time.sleep(1)
+                await asyncio.sleep(1)
             else:
                 print("(record_video) Value hasn't changed, stopping recording")
-                # process.send_signal(signal.SIGTERM)
-                # await process.wait()  # Wait for the process to finish
-                recording_process.terminate()
+                process.send_signal(signal.SIGTERM)
+                await process.wait()  # Wait for the process to finish
                 break
 
 
@@ -169,12 +143,12 @@ class ReMix3D:
         return not self.rotary_encoder_button.value
 
     def process_video(self):
-        # print("Waiting for button press to start recording...")
-        # while not self.is_button_pressed():
-        #     time.sleep(0.1)  # Check every 100 milliseconds
+        print("Waiting for button press to start recording...")
+        while not self.is_button_pressed():
+            time.sleep(0.1)  # Check every 100 milliseconds
+
         print("Button pressed! Starting recording...")
-        # asyncio.run(self.record_video())
-        self.record_video()
+        asyncio.run(self.record_video())
         video_names = self.crop_video()
         self.extract_frames(video_names)
         self.reorder_and_combine_frames(video_names)
@@ -189,10 +163,7 @@ if __name__ == '__main__':
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
         remix_3D = ReMix3D()
-        app_gui = ReMix3DGUI(remix_3D)
-        app_gui.mainloop()
-
-        # remix_3D.process_video()
+        remix_3D.process_video()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
         # Close any lingering instance of libcamera-vid
