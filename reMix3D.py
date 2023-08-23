@@ -189,10 +189,7 @@ class ReMix3D(threading.Thread):
 
         self.video_process = subprocess.Popen(
             'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + '--fullscreen',
-            shell=True,
-            stdout=subprocess.PIPE,
-            stdin=subprocess.PIPE,
-            stderr=subprocess.PIPE)
+            shell=True)
         self.red_led_on()
         self.recording = True
 
@@ -250,7 +247,7 @@ class ReMix3D(threading.Thread):
     def process_video(self):
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-        time.sleep(5)
+        time.sleep(7)
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
         print("(record_video) Recording Video")
