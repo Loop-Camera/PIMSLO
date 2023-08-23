@@ -270,7 +270,7 @@ class ReMix3D(threading.Thread):
         previous_value = self.encoder.position
         print(f"(process_video) previous_value: {previous_value}")
         print("(process_video) Recording Video")
-        time.sleep(7)
+        time.sleep(3)
         while True:
             time.sleep(1)
             current_value = self.encoder.position
@@ -287,11 +287,12 @@ class ReMix3D(threading.Thread):
                 break
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, text="Processing...", size=34, grid=[0,0])
-        step_text = Text(self.processing_window, text="", size=26, grid=[0,1])
-        step_text.text_color = "white"
+        self.title_text = Text(self.processing_window, color="white", text="Processing...", size=34, grid=[0,0])
+        step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
         self.green_led_on(0.1)
         step_text.value = "Cropping video..."
+        self.processing_window.update()
+        self.processing_window.show()
         video_names = self.crop_video()
         self.green_led_on(0.2)
         step_text.value = "Extracting frames..."
