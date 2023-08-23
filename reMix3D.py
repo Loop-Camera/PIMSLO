@@ -12,6 +12,26 @@ from tkinter import ttk
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
 
+class ReMix3DGUI(tk.Tk):
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.title("ReMix3D")
+        self.geometry("800x480")  # Assuming a standard Raspberry Pi touchscreen resolution
+        self.attributes('-fullscreen', True)  # Open in fullscreen
+        
+        # Create buttons
+        self.video_btn = ttk.Button(self, text="Video", command=self.app.process_video)
+        self.picture_btn = ttk.Button(self, text="Picture")
+        self.gallery_btn = ttk.Button(self, text="Gallery")
+        self.settings_btn = ttk.Button(self, text="Settings")
+        
+        # Position buttons in their respective quadrants
+        self.video_btn.place(relx=0.25, rely=0.25, anchor=tk.CENTER)
+        self.picture_btn.place(relx=0.75, rely=0.25, anchor=tk.CENTER)
+        self.gallery_btn.place(relx=0.25, rely=0.75, anchor=tk.CENTER)
+        self.settings_btn.place(relx=0.75, rely=0.75, anchor=tk.CENTER)
+
 class ReMix3D:
     def __init__(self, resolution=(1920, 1080), framerate=21):
         self.resolution = resolution
@@ -177,23 +197,3 @@ if __name__ == '__main__':
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
         print("Closed libcamera-vid, ffmpeg, and exiting...")
         sys.exit(0)
-
-class ReMix3DGUI(tk.Tk):
-    def __init__(self, app):
-        super().__init__()
-        self.app = app
-        self.title("ReMix3D")
-        self.geometry("800x480")  # Assuming a standard Raspberry Pi touchscreen resolution
-        self.attributes('-fullscreen', True)  # Open in fullscreen
-        
-        # Create buttons
-        self.video_btn = ttk.Button(self, text="Video", command=self.app.process_video)
-        self.picture_btn = ttk.Button(self, text="Picture")
-        self.gallery_btn = ttk.Button(self, text="Gallery")
-        self.settings_btn = ttk.Button(self, text="Settings")
-        
-        # Position buttons in their respective quadrants
-        self.video_btn.place(relx=0.25, rely=0.25, anchor=tk.CENTER)
-        self.picture_btn.place(relx=0.75, rely=0.25, anchor=tk.CENTER)
-        self.gallery_btn.place(relx=0.25, rely=0.75, anchor=tk.CENTER)
-        self.settings_btn.place(relx=0.75, rely=0.75, anchor=tk.CENTER)
