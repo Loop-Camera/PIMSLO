@@ -88,12 +88,28 @@ class ReMix3D(threading.Thread):
             self.wifi_error = True
             
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
-        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0])
-        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1])
-        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0])
-        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1])
-        # Text(self.app, color="white", grid=[
-        #         0, 2], text=get_battery(), size=26)
+        # Create buttons with width and height to fill their grid cells
+        btn_width = 400  # half of 800, which is the app's width
+        btn_height = 200  # half of 400, which is the approx app's height
+
+        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
+        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
+        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0], width=btn_width, height=btn_height)
+        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1], width=btn_width, height=btn_height)
+
+        # Make each button stretch to fill its grid cell
+        self.video_btn.tk.grid(sticky='nesw')
+        self.picture_btn.tk.grid(sticky='nesw')
+        self.gallery_btn.tk.grid(sticky='nesw')
+        self.settings_btn.tk.grid(sticky='nesw')
+
+        # Configure the grid weights to make the grid cells stretch to fill the entire Box
+        menu_box.tk.grid_rowconfigure(0, weight=1)
+        menu_box.tk.grid_rowconfigure(1, weight=1)
+        menu_box.tk.grid_columnconfigure(0, weight=1)
+        menu_box.tk.grid_columnconfigure(1, weight=1)
+        self.battery = Text(self.app, color="white", grid=[
+                2, 0], text=get_battery(), size=26)
         
         
         
@@ -165,15 +181,15 @@ class ReMix3D(threading.Thread):
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
+        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
 
     def record_video(self):
         print("(record_video) Starting Recording")
         time.sleep(1.5)
-        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
         self.video_process = subprocess.Popen(
-            'libcamera-vid -t 0 --inline --intra ' + self.framerate + " --framerate " + self.framerate + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + '--fullscreen',
+            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + '--fullscreen',
             shell=True,
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE,
