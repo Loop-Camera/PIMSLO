@@ -287,7 +287,7 @@ class ReMix3D(threading.Thread):
                 break
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, color="white", text="Processing...", size=34, grid=[0,0])
+        self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
         self.green_led_on(0.1)
         step_text.value = "Cropping video..."
@@ -296,13 +296,19 @@ class ReMix3D(threading.Thread):
         video_names = self.crop_video()
         self.green_led_on(0.2)
         step_text.value = "Extracting frames..."
+        self.processing_window.update()
+        self.processing_window.show()
         self.extract_frames(video_names)
         self.green_led_on(0.3)
         step_text.value = "Reordering and combining frames..."
+        self.processing_window.update()
+        self.processing_window.show()
         self.reorder_and_combine_frames(video_names)
         self.green_led_on(0.5)
         # cleanup old files and setup new directories
         step_text.value = "Cleaning up..."
+        self.processing_window.update()
+        self.processing_window.show()
         self.cleanup()
         time.sleep(1)
         self.led_off()
