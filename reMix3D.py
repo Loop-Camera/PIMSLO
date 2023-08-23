@@ -70,12 +70,12 @@ class ReMix3D:
         self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
         process = await asyncio.create_subprocess_exec(
-            'libcamera-vid', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
+            'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
         )
 
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
-        await asyncio.sleep(15)  # Wait for 5 seconds before first check
+        await asyncio.sleep(5)  # Wait for 5 seconds before first check
 
         print("(record_video) Recording Video")
         while True:
