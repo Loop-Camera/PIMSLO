@@ -247,7 +247,7 @@ class ReMix3D(threading.Thread):
     def process_video(self):
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-        time.sleep(7)
+        time.sleep(10)
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
         print("(record_video) Recording Video")
