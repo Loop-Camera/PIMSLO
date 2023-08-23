@@ -6,6 +6,9 @@ import threading
 import asyncio
 import signal
 import board
+import tkinter as tk
+from tkinter import ttk
+
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
 
@@ -143,10 +146,9 @@ class ReMix3D:
         return not self.rotary_encoder_button.value
 
     def process_video(self):
-        print("Waiting for button press to start recording...")
-        while not self.is_button_pressed():
-            time.sleep(0.1)  # Check every 100 milliseconds
-
+        # print("Waiting for button press to start recording...")
+        # while not self.is_button_pressed():
+        #     time.sleep(0.1)  # Check every 100 milliseconds
         print("Button pressed! Starting recording...")
         asyncio.run(self.record_video())
         video_names = self.crop_video()
@@ -163,7 +165,10 @@ if __name__ == '__main__':
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
         remix_3D = ReMix3D()
-        remix_3D.process_video()
+        app_gui = ReMix3DGUI(remix_3D)
+        app_gui.mainloop()
+
+        # remix_3D.process_video()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
         # Close any lingering instance of libcamera-vid
@@ -172,3 +177,23 @@ if __name__ == '__main__':
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
         print("Closed libcamera-vid, ffmpeg, and exiting...")
         sys.exit(0)
+
+class ReMix3DGUI(tk.Tk):
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        self.title("ReMix3D")
+        self.geometry("800x480")  # Assuming a standard Raspberry Pi touchscreen resolution
+        self.attributes('-fullscreen', True)  # Open in fullscreen
+        
+        # Create buttons
+        self.video_btn = ttk.Button(self, text="Video", command=self.app.process_video)
+        self.picture_btn = ttk.Button(self, text="Picture")
+        self.gallery_btn = ttk.Button(self, text="Gallery")
+        self.settings_btn = ttk.Button(self, text="Settings")
+        
+        # Position buttons in their respective quadrants
+        self.video_btn.place(relx=0.25, rely=0.25, anchor=tk.CENTER)
+        self.picture_btn.place(relx=0.75, rely=0.25, anchor=tk.CENTER)
+        self.gallery_btn.place(relx=0.25, rely=0.75, anchor=tk.CENTER)
+        self.settings_btn.place(relx=0.75, rely=0.75, anchor=tk.CENTER)
