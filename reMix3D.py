@@ -90,7 +90,7 @@ class ReMix3D(threading.Thread):
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
         # Create buttons with width and height to fill their grid cells
         btn_width = 100  # half of 800, which is the app's width
-        btn_height = 100  # half of 400, which is the approx app's height
+        btn_height = 50  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
         self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
@@ -108,8 +108,8 @@ class ReMix3D(threading.Thread):
         menu_box.tk.grid_rowconfigure(1, weight=1)
         menu_box.tk.grid_columnconfigure(0, weight=1)
         menu_box.tk.grid_columnconfigure(1, weight=1)
-        self.battery = Text(self.app, color="white", grid=[
-                2, 0], text=get_battery(), size=26)
+        # self.battery = Text(self.app, color="white", grid=[
+        #         2, 0], text=get_battery(), size=26)
         
         
         
