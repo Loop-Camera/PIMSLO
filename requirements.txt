@@ -4,3 +4,6 @@ Adafruit-PlatformDetect
 RPi.GPIO
 adafruit-circuitpython-seesaw
 adafruit_extended_bus
+Pillow
+guizero
+guizero[images]

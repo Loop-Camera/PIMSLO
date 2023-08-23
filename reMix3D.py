@@ -6,9 +6,35 @@ import threading
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-import tkinter as tk
-from tkinter import ttk
+from guizero import App, Text, Window, Picture, PushButton, Box
+from os import popen, path, remove
+import socket
 
+global BATTERY
+
+def get_charging():
+    global CHARGING
+    output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
+    if(output):
+        if 'battery_charging: true' in output:
+            CHARGING = True
+        else:
+            CHARGING = False
+    else:
+        CHARGING = False
+        
+def get_battery():
+    global BATTERY
+    output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
+    if(output):
+        BATTERY = output.capitalize().strip("\n")
+        if BATTERY == "Battery: 100":
+            return BATTERY + "%"
+        else:
+            return BATTERY[0:13]+"%"
+    else:
+        return ""
+    
 class ReMix3D(threading.Thread):
     def __init__(self, resolution=(1920, 1080), framerate=15):
         super().__init__()
@@ -29,25 +55,57 @@ class ReMix3D(threading.Thread):
         self.cleanup()
         
         self.setup_directories()
+        
+        self.app = App(layout="grid", title="Remix3D",
+                       bg="black", width=800, height=480)
+
+        # Make application fullscreen and remove the cursor
+        self.app.tk.attributes("-fullscreen", True)
+        self.app.tk.config(cursor="none")
         print("Setup Complete")
 
-    def run(self):
-        # Configure the Directory for the moments and clear out past unsaved moments
-        self.title("ReMix3D")
-        self.geometry("800x480")  # Assuming a standard Raspberry Pi touchscreen resolution
-        self.attributes('-fullscreen', True)  # Open in fullscreen
-        
-        # Create buttons
-        self.video_btn = ttk.Button(self, text="Video", command=self.process_video)
-        self.picture_btn = ttk.Button(self, text="Picture")
-        self.gallery_btn = ttk.Button(self, text="Gallery")
-        self.settings_btn = ttk.Button(self, text="Settings")
+    def initialize_main_menu(self):
+        print("(initialize_main_menu)Initialize Main Menu")
+        self.interrupt = False
+        global IP_ADDR
+        # Pull all the Network Information
+        gw = popen("ip -4 route show default").read().split()
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((gw[2], 0))
+            IP_ADDR = str(s.getsockname()[0])
+            self.gateway = gw[2]
+            self.host = socket.gethostname()
+            self.ssid = popen("iwgetid -r").read()
+            self.wifi_error = False
+        except IndexError:
+            IP_ADDR = "192.168.1.1"
+            self.gateway = "192.168.1.1"
+            self.ssid = "ReMix3D"
+            self.host = socket.gethostname()
+            self.moment_wifi_conf = popen(
+                "pm2 restart sol-wifi-conf --no-autorestart").read()
+            self.wifi_error = True
+        menu_box = Box(self.app, layout="grid")
+        self.video_btn = PushButton(menu_box, text="Video", command=self.app.process_video)
+        self.picture_btn = PushButton(menu_box, text="Picture")
+        self.gallery_btn = PushButton(menu_box, text="Gallery")
+        self.settings_btn = PushButton(menu_box, text="Settings")
         
         # Position buttons in their respective quadrants
-        self.video_btn.place(relx=0.25, rely=0.25, anchor=tk.CENTER)
-        self.picture_btn.place(relx=0.75, rely=0.25, anchor=tk.CENTER)
-        self.gallery_btn.place(relx=0.25, rely=0.75, anchor=tk.CENTER)
-        self.settings_btn.place(relx=0.75, rely=0.75, anchor=tk.CENTER)
+        self.video_btn.grid(row=0, column=0)
+        self.picture_btn.grid(row=0, column=1)
+        self.gallery_btn.grid(row=1, column=0)
+        self.settings_btn.grid(row=1, column=1)
+        # Text(self.app, color="white", grid=[
+        #         0, 2], text=get_battery(), size=26)
+        
+        
+        
+    def run(self):
+        time.sleep(5)
+        self.initialize_main_menu()
+        self.app.display()
         time.sleep(5)
         
     def kill_recording(self):
