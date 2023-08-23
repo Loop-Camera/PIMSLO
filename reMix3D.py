@@ -95,7 +95,7 @@ class ReMix3D:
         # process = await asyncio.create_subprocess_exec(
         #     'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
         # )
-        recording_process = subprocess.Popen(['libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
+        recording_process = subprocess.Popen(['libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
