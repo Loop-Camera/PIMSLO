@@ -87,19 +87,20 @@ class ReMix3D:
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
 
-
-    async def record_video(self):
+    def record_video(self):
+    # async def record_video(self):
         print("(record_video) Starting Recording")
         self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
 
-        process = await asyncio.create_subprocess_exec(
-            'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
-        )
-
+        # process = await asyncio.create_subprocess_exec(
+        #     'libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'
+        # )
+        recording_process = subprocess.Popen(['libcamera-vid', '-t', '0', '--width', '1920', '--height', '1080', '-o', self.video_combined_path, '--fullscreen'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True)
+        
         previous_value = self.encoder.position
         print(f"(record_video) previous_value: {previous_value}")
-        await asyncio.sleep(5)  # Wait for 5 seconds before first check
-
+        # await asyncio.sleep(5)  # Wait for 5 seconds before first check
+        time.sleep(5)
         print("(record_video) Recording Video")
         while True:
             current_value = self.encoder.position
@@ -107,11 +108,13 @@ class ReMix3D:
             
             if int(current_value) != int(previous_value):
                 previous_value = current_value
-                await asyncio.sleep(1)
+                # await asyncio.sleep(1)
+                time.sleep(1)
             else:
                 print("(record_video) Value hasn't changed, stopping recording")
-                process.send_signal(signal.SIGTERM)
-                await process.wait()  # Wait for the process to finish
+                # process.send_signal(signal.SIGTERM)
+                # await process.wait()  # Wait for the process to finish
+                recording_process.terminate()
                 break
 
 
@@ -170,7 +173,8 @@ class ReMix3D:
         # while not self.is_button_pressed():
         #     time.sleep(0.1)  # Check every 100 milliseconds
         print("Button pressed! Starting recording...")
-        asyncio.run(self.record_video())
+        # asyncio.run(self.record_video())
+        self.record_video()
         video_names = self.crop_video()
         self.extract_frames(video_names)
         self.reorder_and_combine_frames(video_names)
