@@ -207,6 +207,7 @@ class ReMix3D(threading.Thread):
         print("Cropping Video")
         for command in crop_commands:
             subprocess.run(command, shell=True)
+            time.sleep(2)
         return video_names
 
     def extract_frames(self, video_names):
@@ -216,6 +217,7 @@ class ReMix3D(threading.Thread):
             os.makedirs(frame_dir, exist_ok=True)
             print("extracting frames")
             subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps=15" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
+            time.sleep(2)
 
     def reorder_and_combine_frames(self, video_names):
         frames = []
@@ -249,18 +251,20 @@ class ReMix3D(threading.Thread):
         self.recorder_thread.start()
         time.sleep(10)
         previous_value = self.encoder.position
-        print(f"(record_video) previous_value: {previous_value}")
-        print("(record_video) Recording Video")
+        print(f"(process_video) previous_value: {previous_value}")
+        print("(process_video) Recording Video")
         while True:
             current_value = self.encoder.position
-            print(f"(record_video) current_value: {current_value}, previous_value: {previous_value}")
+            print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
             
             if int(current_value) != int(previous_value):
                 previous_value = current_value
                 time.sleep(1)
             else:
-                print("(record_video) Value hasn't changed, stopping recording")
+                print("(process_video) Value hasn't changed, stopping recording")
                 self.kill_recording()
+                time.sleep(5)
+                print("(process_video) Allow time for video to finish encoding")
                 break
         video_names = self.crop_video()
         self.extract_frames(video_names)
