@@ -86,17 +86,12 @@ class ReMix3D(threading.Thread):
             self.moment_wifi_conf = popen(
                 "pm2 restart sol-wifi-conf --no-autorestart").read()
             self.wifi_error = True
+            
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
-        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video)
-        self.picture_btn = PushButton(menu_box, text="Picture")
-        self.gallery_btn = PushButton(menu_box, text="Gallery")
-        self.settings_btn = PushButton(menu_box, text="Settings")
-        
-        # Position buttons in their respective quadrants
-        self.video_btn.grid(row=0, column=0)
-        self.picture_btn.grid(row=0, column=1)
-        self.gallery_btn.grid(row=1, column=0)
-        self.settings_btn.grid(row=1, column=1)
+        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0])
+        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1])
+        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0])
+        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1])
         # Text(self.app, color="white", grid=[
         #         0, 2], text=get_battery(), size=26)
         
