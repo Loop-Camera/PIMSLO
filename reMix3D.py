@@ -110,14 +110,19 @@ class ReMix3D(threading.Thread):
                 "pm2 restart sol-wifi-conf --no-autorestart").read()
             self.wifi_error = True
         self.battery = Text(self.app, color="white", grid=[
-                0, 2], text=get_battery(), size=20)
-        
-        
-        
+                0, 2], text="\n"+ get_battery(), size=20)
+
+    def update_battery_text(self):
+        while True:
+            self.battery.value = "\n" + get_battery()
+            time.sleep(5)
+
     def run(self):
         self.initialize_main_menu()
-        self.app.display()
         time.sleep(5)
+        self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
+        self.battery_thread.start()
+        self.app.display()
         
     def kill_recording(self):
         print("Killing Recording...")
@@ -257,7 +262,7 @@ class ReMix3D(threading.Thread):
         previous_value = self.encoder.position
         print(f"(process_video) previous_value: {previous_value}")
         print("(process_video) Recording Video")
-        time.sleep(4)
+        time.sleep(7)
         while True:
             time.sleep(1)
             current_value = self.encoder.position
