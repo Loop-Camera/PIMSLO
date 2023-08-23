@@ -285,11 +285,11 @@ class ReMix3D(threading.Thread):
                 self.video_process = None
                 print("(process_video) Allow time for video to finish encoding")
                 break
-        self.processing_window = Window(self.app, bg="black", height=480,
-                                        width=480, layout="grid", title="Processing")
+        self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, text="Processing...", size=32, grid=[0,0])
-        step_text = Text(self.processing_window, text="", size=24, grid=[0,1])
+        self.title_text = Text(self.processing_window, text="Processing...", size=34, grid=[0,0])
+        step_text = Text(self.processing_window, text="", size=26, grid=[0,1])
+        step_text.text_color = "white"
         self.green_led_on(0.1)
         step_text.value = "Cropping video..."
         video_names = self.crop_video()
