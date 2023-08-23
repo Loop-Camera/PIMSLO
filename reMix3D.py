@@ -128,6 +128,10 @@ class ReMix3D(threading.Thread):
         
     def kill_recording(self):
         print("Killing Recording...")
+        if self.video_process:
+            print("Video Process Found...")
+            self.video_process.terminate()  # Send a termination signal to the process
+            self.video_process.wait()       # Wait for the process to finish
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
         self.led_off()
         return
@@ -198,10 +202,12 @@ class ReMix3D(threading.Thread):
         print("(record_video) Starting Recording")
 
         self.video_process = subprocess.Popen(
-            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + ' --fullscreen',
+            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + ' --qt-preview',
             shell=True)
         self.red_led_on()
         self.recording = True
+        time.sleep(2)
+        subprocess.Popen(['xdotool', 'key', 'alt+F11'])
 
 
     def crop_video(self):
@@ -274,11 +280,14 @@ class ReMix3D(threading.Thread):
             else:
                 print("(process_video) Value hasn't changed, stopping recording")
                 self.kill_recording()
+                self.recorder_thread.join()
                 time.sleep(3)
+                self.video_process = None
                 print("(process_video) Allow time for video to finish encoding")
                 break
-        video_names = self.crop_video()
         self.green_led_on(0.1)
+        video_names = self.crop_video()
+        self.green_led_on(0.2)
         self.extract_frames(video_names)
         self.green_led_on(0.3)
         self.reorder_and_combine_frames(video_names)
