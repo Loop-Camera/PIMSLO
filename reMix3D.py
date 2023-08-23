@@ -46,14 +46,9 @@ class ReMix3D(threading.Thread):
         # Initialize GPIOs and peripherals
         self.setup_gpio()
         self.led_off()
-        # Directory settings
-        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
-        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
-        self.video_final_dir = "/home/pi/Videos/final"
         
-        # cleanup old files and setup new directories
+        # cleanup old files
         self.cleanup()
-        self.setup_directories()
         
         self.app = App(layout="grid", title="Remix3D",
                        bg="black", width=800, height=480)
@@ -68,7 +63,7 @@ class ReMix3D(threading.Thread):
             
         menu_box = Box(self.app, layout="grid", grid=[0, 0])
         # Create buttons with width and height to fill their grid cells
-        btn_width = 45  # half of 800, which is the app's width
+        btn_width = 47  # half of 800, which is the app's width
         btn_height = 10  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
@@ -115,7 +110,7 @@ class ReMix3D(threading.Thread):
                 "pm2 restart sol-wifi-conf --no-autorestart").read()
             self.wifi_error = True
         self.battery = Text(self.app, color="white", grid=[
-                2, 0], text=get_battery(), size=26)
+                0, 2], text=get_battery(), size=20)
         
         
         
@@ -183,6 +178,9 @@ class ReMix3D(threading.Thread):
         self.pixel.brightness = 0
         
     def setup_directories(self):
+        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
+        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+        self.video_final_dir = "/home/pi/Videos/final"
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
@@ -229,20 +227,20 @@ class ReMix3D(threading.Thread):
         frame_dirs = [os.path.join(self.pic_dir, f"{video_name}_frames") for video_name in video_names]
         frame_count = len(os.listdir(frame_dirs[0]))
 
-        print('Reordering Frames')
+        print('(reorder_and_combine_frames)Reordering Frames')
         for i in range(1, frame_count + 1):
             for frame_dir in frame_dirs:
                 frames.append(os.path.join(frame_dir, f"frame{i:04d}.png"))
 
         # Save the list of ordered frames to a text file
-        print("Writing Frame Order to Text File")
+        print("(reorder_and_combine_frames)Writing Frame Order to Text File")
         frame_list_path = os.path.join(self.video_raw_dir, "frame_list.txt")
         with open(frame_list_path, "w") as f:
             for frame in frames:
                 f.write(f"file '{frame}'\n")
-        print("Making Final Video")
+        print("(reorder_and_combine_frames)Making Final Video")
         final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}_spliced_video.mp4")
-        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" {final_video_path}', shell=True)
+        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" -y {final_video_path}', shell=True)
 
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
@@ -252,12 +250,14 @@ class ReMix3D(threading.Thread):
         return not self.rotary_encoder_button.value
 
     def process_video(self):
+        self.setup_directories()
+        time.sleep(0.5)
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
         previous_value = self.encoder.position
         print(f"(process_video) previous_value: {previous_value}")
         print("(process_video) Recording Video")
-        time.sleep(7)
+        time.sleep(4)
         while True:
             time.sleep(1)
             current_value = self.encoder.position
@@ -278,9 +278,9 @@ class ReMix3D(threading.Thread):
         self.green_led_on(0.5)
         # cleanup old files and setup new directories
         self.cleanup()
-        self.setup_directories()
         time.sleep(1)
         self.led_off()
+        print("(process_video)Cleanup and return to main menu")
 
 
 if __name__ == '__main__':
