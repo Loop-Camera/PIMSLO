@@ -6,7 +6,7 @@ import threading
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box
+from guizero import App, Text, Window, Picture, PushButton, Box, ListBox
 from os import popen, path, remove
 import socket
 
@@ -41,7 +41,9 @@ class ReMix3D(threading.Thread):
         self.resolution = resolution
         self.framerate = framerate
         self.recording = False
+        self.current_file_index = 0
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
+        self.video_final_dir = "/home/pi/Videos/final"
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -68,7 +70,7 @@ class ReMix3D(threading.Thread):
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
         self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
-        self.gallery_btn = PushButton(menu_box, text="Gallery", grid=[1, 0], width=btn_width, height=btn_height)
+        self.gallery_btn = PushButton(menu_box, text="Gallery", command=self.gallery_btn_function, grid=[1, 0], width=btn_width, height=btn_height)
         self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1], width=btn_width, height=btn_height)
         
         self.video_btn.text_color = "white"
@@ -90,6 +92,116 @@ class ReMix3D(threading.Thread):
         self.battery = Text(self.app, color="white", grid=[
                 0, 2], text="\n"+ get_battery(), size=18)
 
+    def delete_file(self):
+        # Delete the selected file and update the list
+        if self.file_listbox.value:
+            os.remove(os.path.join(self.video_final_dir, self.file_listbox.value))
+            self.file_listbox.remove(self.file_listbox.value)
+            if self.current_file_index > 0:
+                self.current_file_index -= 1
+
+    def next_file(self):
+        # Navigate to the next file in the list
+        if self.current_file_index < len(self.file_listbox.items) - 1:
+            self.current_file_index += 1
+            self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+            self.show_preview(self.file_listbox.value)
+
+    def previous_file(self):
+        # Navigate to the previous file in the list
+        if self.current_file_index > 0:
+            self.current_file_index -= 1
+            self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+            self.show_preview(self.file_listbox.value)
+
+    def play_video(self, file_name):
+        # Play the video using an external player (vlc for Raspberry Pi)
+        video_path = os.path.join(self.video_final_dir, file_name)
+        subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+                           
+    def close_gallery(self):
+        # Destroy the gallery window
+        self.file_listbox.master.destroy()
+
+    
+    def show_preview(self, file_name):
+        preview_file = os.path.splitext(file_name)[0] + ".png"
+        preview_path = os.path.join(self.video_final_dir, preview_file)
+
+        # Destroy existing preview, if it exists
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.destroy()
+
+        if os.path.exists(preview_path):
+            # Display the new preview image
+            self.preview_picture = PushButton(self.file_listbox.master, image=preview_path, width=400, height=300, grid=[1, 0], command=lambda: self.play_video(file_name))
+            if hasattr(self, 'preview_placeholder'):
+                self.preview_placeholder.hide()  # Hide placeholder text when showing image
+        else:
+            # If preview doesn't exist, show a default placeholder or message
+            if not hasattr(self, 'preview_placeholder'):
+                self.preview_placeholder = Text(self.file_listbox.master, text="Preview unavailable", grid=[1, 0])
+            else:
+                self.preview_placeholder.value = "Preview unavailable"
+                self.preview_placeholder.show()
+
+    def gallery_btn_function(self):
+        # Step 1: Create the gallery window
+        gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
+        gallery_window.tk.attributes("-fullscreen", True)
+        
+        # Step 2: Display the loading message
+        loading_box = Box(gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
+        loading_text = Text(loading_box, grid=[0,0], text="...Loading Gallery...", color="white", size=26)
+        loading_text.text_color = "white"
+        
+        # List only .mp4 and .gif files in the directory
+        files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
+
+        for file in files:
+            if file.endswith(".mp4"):
+                video_path = os.path.join(self.video_final_dir, file)
+                preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
+                
+                # Only generate if preview doesn't exist
+                if not os.path.exists(preview_path):
+                    cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                    duration = float(subprocess.check_output(cmd_duration).decode('utf-8').strip())
+                    
+                    # Calculate midpoint
+                    midpoint = duration / 2
+                    print("Midpoint", midpoint)
+                    subprocess.call(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path])
+
+        # Step 3: Hide the loading message after previews are generated
+        loading_text.hide()
+            
+        # Create a ListBox in Column 0, Row 0
+        self.file_listbox = ListBox(gallery_window, items=files, grid=[0,0], width=400, height=300, command=self.show_preview)
+        self.file_listbox.text_color = "white"
+        
+        # Set the value of file_listbox to the first file
+        if self.file_listbox.items:  # Check if there are any items in the list
+            self.file_listbox.value = self.file_listbox.items[0]
+            self.current_file_index = 0  # Set the current file index to the first file
+            self.show_preview(self.file_listbox.value)  # Display the preview for the first file
+        
+        # Navigation buttons in a Box at Row 2
+        button_box = Box(gallery_window, layout="grid", grid=[0,2], width="fill")
+        prev_btn = PushButton(button_box, text="Previous", grid=[0,0], command=self.previous_file)
+        next_btn = PushButton(button_box, text="Next", grid=[1,0], command=self.next_file)
+        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], command=self.delete_file)
+        
+        # Home button in Row 3
+        home_btn = PushButton(gallery_window, text="Home", grid=[0,3], width="fill", align="bottom", command=self.close_gallery)
+        
+        
+        # Set text colors for buttons
+        for btn in [prev_btn, next_btn, delete_btn, home_btn]:
+            btn.text_color = "white"
+        # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
+        self.preview_placeholder = Text(gallery_window, text="", grid=[1, 0])
+        
     def update_battery_text(self):
         time.sleep(5)
         while True:
@@ -191,7 +303,6 @@ class ReMix3D(threading.Thread):
     def setup_directories(self):
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
-        self.video_final_dir = "/home/pi/Videos/final"
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)

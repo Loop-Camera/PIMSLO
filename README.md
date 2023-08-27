@@ -1,3 +1,5 @@
+[] Design Enclosure
+[] Print Enclosure
 [] Fix Wi-Fi bug
 [] Homescreen/GUI with 4 buttons
 - [] Images for each button
@@ -11,3 +13,8 @@
 - [] Delete Items
 - [] Upload to RClone
 [] Fine Tuning
+[] USB Storage Functionality
+- [] Mount USB
+- [] Detect in Settings
+- [] Toggle Between USB only and SD Card and USB Storage
+[] Setttings
