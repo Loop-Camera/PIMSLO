@@ -6,7 +6,7 @@ import threading
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box, ListBox
+from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup
 from os import popen, path, remove
 import socket
 
@@ -30,8 +30,10 @@ def get_battery():
         BATTERY = output.capitalize().strip("\n")
         if BATTERY == "Battery: 100":
             return BATTERY + "%"
+        elif isinstance(BATTERY[0:13], float):
+            return BATTERY[0:13] + "%"
         else:
-            return BATTERY[0:13]+"%"
+            return ""
     else:
         return ""
     
@@ -44,6 +46,7 @@ class ReMix3D(threading.Thread):
         self.current_file_index = 0
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.video_final_dir = "/home/pi/Videos/final"
+        self.usb_option = None
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -69,9 +72,9 @@ class ReMix3D(threading.Thread):
         btn_height = 10  # half of 400, which is the approx app's height
 
         self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
-        self.picture_btn = PushButton(menu_box, text="Picture", grid=[0, 1], width=btn_width, height=btn_height)
+        self.picture_btn = PushButton(menu_box, text="Picture", command=self.process_picture, grid=[0, 1], width=btn_width, height=btn_height)
         self.gallery_btn = PushButton(menu_box, text="Gallery", command=self.gallery_btn_function, grid=[1, 0], width=btn_width, height=btn_height)
-        self.settings_btn = PushButton(menu_box, text="Settings", grid=[1, 1], width=btn_width, height=btn_height)
+        self.settings_btn = PushButton(menu_box, text="Settings", command=self.settings_btn_function, grid=[1, 1], width=btn_width, height=btn_height)
         
         self.video_btn.text_color = "white"
         self.picture_btn.text_color = "white"
@@ -121,37 +124,49 @@ class ReMix3D(threading.Thread):
                            
     def close_gallery(self):
         # Destroy the gallery window
-        self.file_listbox.master.destroy()
-
+        self.gallery_window.destroy()
+    
+    def close_settings(self):
+        # Destroy the settings window
+        self.settings_window.destroy()
     
     def show_preview(self, file_name):
-        preview_file = os.path.splitext(file_name)[0] + ".png"
-        preview_path = os.path.join(self.video_final_dir, preview_file)
+        base_name = os.path.splitext(file_name)[0]
+        png_preview = os.path.join(self.video_final_dir, base_name + ".png")
+        gif_preview = os.path.join(self.video_final_dir, base_name + ".gif")
 
         # Destroy existing preview, if it exists
         if hasattr(self, 'preview_picture'):
             self.preview_picture.destroy()
 
-        if os.path.exists(preview_path):
+        # Check which preview exists, preferring gif over png
+        if os.path.exists(gif_preview):
+            preview_path = gif_preview
+        elif os.path.exists(png_preview):
+            preview_path = png_preview
+        else:
+            preview_path = None
+
+        if preview_path:
             # Display the new preview image
-            self.preview_picture = PushButton(self.file_listbox.master, image=preview_path, width=400, height=300, grid=[1, 0], command=lambda: self.play_video(file_name))
+            self.preview_picture = PushButton(self.gallery_window, image=preview_path, width=400, height=300, grid=[1, 0], command=lambda: self.play_video(file_name))
             if hasattr(self, 'preview_placeholder'):
                 self.preview_placeholder.hide()  # Hide placeholder text when showing image
         else:
             # If preview doesn't exist, show a default placeholder or message
             if not hasattr(self, 'preview_placeholder'):
-                self.preview_placeholder = Text(self.file_listbox.master, text="Preview unavailable", grid=[1, 0])
+                self.preview_placeholder = Text(self.gallery_window, text="Preview unavailable", grid=[1, 0])
             else:
                 self.preview_placeholder.value = "Preview unavailable"
                 self.preview_placeholder.show()
 
     def gallery_btn_function(self):
         # Step 1: Create the gallery window
-        gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
-        gallery_window.tk.attributes("-fullscreen", True)
+        self.gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
+        self.gallery_window.tk.attributes("-fullscreen", True)
         
         # Step 2: Display the loading message
-        loading_box = Box(gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
+        loading_box = Box(self.gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
         loading_text = Text(loading_box, grid=[0,0], text="...Loading Gallery...", color="white", size=26)
         loading_text.text_color = "white"
         
@@ -177,7 +192,7 @@ class ReMix3D(threading.Thread):
         loading_text.hide()
             
         # Create a ListBox in Column 0, Row 0
-        self.file_listbox = ListBox(gallery_window, items=files, grid=[0,0], width=400, height=300, command=self.show_preview)
+        self.file_listbox = ListBox(self.gallery_window, items=files, grid=[0,0], width=400, height=300, command=self.show_preview)
         self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
@@ -187,21 +202,80 @@ class ReMix3D(threading.Thread):
             self.show_preview(self.file_listbox.value)  # Display the preview for the first file
         
         # Navigation buttons in a Box at Row 2
-        button_box = Box(gallery_window, layout="grid", grid=[0,2], width="fill")
+        button_box = Box(self.gallery_window, layout="grid", grid=[0,2], width="fill")
         prev_btn = PushButton(button_box, text="Previous", grid=[0,0], command=self.previous_file)
         next_btn = PushButton(button_box, text="Next", grid=[1,0], command=self.next_file)
         delete_btn = PushButton(button_box, text="Delete", grid=[2,0], command=self.delete_file)
         
         # Home button in Row 3
-        home_btn = PushButton(gallery_window, text="Home", grid=[0,3], width="fill", align="bottom", command=self.close_gallery)
+        home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3], width="fill", align="bottom", command=self.close_gallery)
         
         
         # Set text colors for buttons
         for btn in [prev_btn, next_btn, delete_btn, home_btn]:
             btn.text_color = "white"
         # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
-        self.preview_placeholder = Text(gallery_window, text="", grid=[1, 0])
+        self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
         
+    def settings_btn_function(self):
+        # Step 1: Create the gallery window
+        self.settings_window = Window(self.app, title="Settings", layout="grid", width=800, bg="black", height=480)
+        self.settings_window.tk.attributes("-fullscreen", True)
+
+        # Create a centered wrapper box
+        wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height=480, align="top")
+        # USB Settings Title
+        Text(wrapper_box, text="SETTINGS", grid=[0,0], size=32, font="Arial", color="white", bg="black")
+        
+        # RClone Sync Button
+        rclone_btn = PushButton(wrapper_box, text="Sync - RClone", grid=[0,1], command=self.sync_rclone_function)
+
+        # USB Settings Title
+        Text(wrapper_box, text="USB Settings", grid=[0,2], size=24, font="Arial", color="white", bg="black")
+
+        # USB ButtonGroup Options
+        self.usb_options = ButtonGroup(wrapper_box, options=[["Save Only to USB", "USB_ONLY"], ["Save to USB and Local", "USB_LOCAL"]], grid=[0,3], selected="USB_ONLY", horizontal=True, command=self.usb_settings)
+
+        # Resolution Title
+        self.resolution_text = Text(wrapper_box, text="Resolution", grid=[0,4], size=24, font="Arial", color="white", bg="black")
+
+        # Resolution ButtonGroup Options
+        if self.resolution[1] == 1080:
+            res_option = "1080p"
+        elif self.resolution[1] == 720:
+            res_option = "720p"
+        else:
+            res_option = "1080p"
+        self.resolution_options = ButtonGroup(wrapper_box, options=[["1080p", "1080p"], ["720p", "720p"]], grid=[0,5], selected=res_option, horizontal=True, command=self.resolution_settings)
+        self.resolution_text.value = f"Resolution: {self.resolution_options.value_text}"
+        
+        # Home button in Row 3
+        home_btn = PushButton(wrapper_box, text="Home", grid=[0,6], width="fill", align="bottom", command=self.close_settings)
+        
+        # Set text colors for buttons
+        for btn in [rclone_btn, self.usb_options, self.resolution_options, home_btn]:
+            btn.text_color = "white"       
+        
+
+    def usb_settings(self):
+        self._usb_option = self.usb_options.value
+        return
+
+    def resolution_settings(self):
+        if self.resolution_options.value == "1080p":
+            self.resolution = (1920, 1080)
+        elif self.resolution_options.value == "720p":
+            self.resolution = (1280, 720)
+        else:
+            # Handle invalid option here
+            pass
+            
+        # Update resolution settings in GUI
+        self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
+    
+    def sync_rclone_function(self):
+        pass
+
     def update_battery_text(self):
         time.sleep(5)
         while True:
@@ -313,7 +387,7 @@ class ReMix3D(threading.Thread):
         print("(record_video) Starting Recording")
 
         self.video_process = subprocess.Popen(
-            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width 1920 --height 1080 -o' + self.video_combined_path + ' --qt-preview',
+            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width ' + str(self.resolution[0]) +' --height ' + str(self.resolution[1]) +' -o' + self.video_combined_path + ' --qt-preview',
             shell=True)
         self.red_led_on()
         self.recording = True
@@ -364,7 +438,7 @@ class ReMix3D(threading.Thread):
                 f.write(f"file '{frame}'\n")
         print("(reorder_and_combine_frames)Making Final Video")
         final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}_spliced_video.mp4")
-        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps=30" -y {final_video_path}', shell=True)
+        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
 
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
@@ -425,7 +499,88 @@ class ReMix3D(threading.Thread):
         self.led_off()
         self.processing_window.destroy()
         print("(process_video)Cleanup and return to main menu")
+        
+    def process_picture(self):
+        self.setup_directories()
+        time.sleep(0.5)
+        # Run libcamera-still command
+        pic_path = os.path.join(self.pic_dir, "captured.jpg")
+        command = [
+            "libcamera-still",
+            "-o", pic_path,
+            "--vflip", "--width", str(self.resolution[0]) ,"--height", str(self.resolution[1]),
+            "--qt-preview",
+            "-t", "0",
+            "--autofocus-on-capture",
+            "-k"
+        ]
+        process = subprocess.Popen(command, stdin=subprocess.PIPE)
+        
+        # Wait for rotary encoder's input and then send input to stdin to take the picture
+        if self.rotary_encoder_full_revolution():
+            process.communicate(input=b'\n')
+            time.sleep(0.5)
+            # process.wait()
+            subprocess.Popen(['pkill', 'libcamera-still']).wait()
+            time.sleep(0.5)
+        
+        # kill the process
+        # subprocess.Popen(['pkill', 'libcamera-still']).wait()
+        # time.sleep(0.5)
+        self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
+        self.processing_window.tk.attributes("-fullscreen", True)
+        self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
+        step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
+        self.green_led_on(0.1)
+        step_text.value = "Cropping picture and extrating frames..."
+        self.processing_window.update()
+        self.processing_window.show()
+        # Crop the picture
+        self.crop_picture(pic_path)
+        self.green_led_on(0.3)
+        step_text.value = "Creating GIF..."
+        self.processing_window.update()
+        self.processing_window.show()
+        self.create_gif()
+        self.green_led_on(0.5)
+        # cleanup old files and setup new directories
+        step_text.value = "Cleaning up..."
+        self.processing_window.update()
+        self.processing_window.show()
+        self.cleanup()
+        time.sleep(1)
+        self.led_off()
+        self.processing_window.destroy()
+        print("(process_picture)Cleanup and return to main menu")
+        
+    def rotary_encoder_full_revolution(self):
+        time.sleep(2)
+        previous_value = abs(int(self.encoder.position))
+        while True:
+            time.sleep(0.5)
+            current_value = abs(int(self.encoder.position))
+            print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
+            if (current_value > previous_value + 22 ) or (current_value < previous_value - 22 ):
+                return True  
+    
+    def crop_picture(self, pic_path):
+        # FFmpeg commands to crop the picture into 4 sections
+        crop_commands = [
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "top_left.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "top_right.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "bottom_left.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "bottom_right.jpg")}'
+        ]
 
+        for command in crop_commands:
+            subprocess.call(command, shell=True)
+
+    def create_gif(self):
+        # Create a 5-second gif from the pictures
+        gif_path = os.path.join(self.video_raw_dir, f"{self.current_date}.gif")
+        gif_command = f'ffmpeg -hide_banner -loglevel error --framerate 1/5 -i {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
+        subprocess.call(gif_command, shell=True)
+        
 
 if __name__ == '__main__':
     try:
