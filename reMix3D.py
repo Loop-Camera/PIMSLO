@@ -393,6 +393,7 @@ class ReMix3D(threading.Thread):
         self.pixel.brightness = 0
         
     def setup_directories(self):
+        self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
         os.makedirs(self.pic_dir, exist_ok=True)
@@ -543,7 +544,7 @@ class ReMix3D(threading.Thread):
         if self.rotary_encoder_full_revolution():
             print("Rotary encoder triggered. Sending input to subprocess...")
             try:
-                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=3)
+                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=2)
                 if stdout:
                     print(f"STDOUT: {stdout}")
                 if stderr:
@@ -599,10 +600,10 @@ class ReMix3D(threading.Thread):
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "top_left.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "top_right.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "bottom_left.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "bottom_right.jpg")}'
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "top_left.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "top_right.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "bottom_left.jpg")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "bottom_right.jpg")}'
         ]
 
         for command in crop_commands:
@@ -614,7 +615,7 @@ class ReMix3D(threading.Thread):
     def create_gif(self):
         # Create a 5-second gif from the pictures
         gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i {self.pic_dir}/%*.jpg -vf "fps=1/2" -c:v gif {gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i {self.pic_dir}/%*.jpg -y -vf "fps=1/2" -c:v gif {gif_path}'
         print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
         
