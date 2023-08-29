@@ -483,8 +483,7 @@ class ReMix3D(threading.Thread):
                 previous_value = current_value
             else:
                 print("(process_video) Value hasn't changed, stopping recording")
-                # self.kill_recording()
-                self.kill_picture()
+                self.kill_recording()
                 self.recorder_thread.join()
                 time.sleep(3)
                 self.video_process = None
@@ -535,6 +534,9 @@ class ReMix3D(threading.Thread):
             "--autofocus-on-capture",
             "-k"
         ]
+        self.red_led_on()
+        time.sleep(2)
+        subprocess.Popen(['xdotool', 'key', 'alt+F11'])
         print(f"Running command: {' '.join(command)}")
     
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
