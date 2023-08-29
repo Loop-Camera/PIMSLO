@@ -543,14 +543,13 @@ class ReMix3D(threading.Thread):
         if self.rotary_encoder_full_revolution():
             print("Rotary encoder triggered. Sending input to subprocess...")
             try:
-                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=5)
+                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=3)
                 if stdout:
                     print(f"STDOUT: {stdout}")
                 if stderr:
                     print(f"STDERR: {stderr}")
             except subprocess.TimeoutExpired:
                 print("(process_picture)Timed out!")
-                time.sleep(0.5)
                 if process.poll() is None:
                     print("Killing and terminating the process.")
                     process.kill()
@@ -615,7 +614,7 @@ class ReMix3D(threading.Thread):
     def create_gif(self):
         # Create a 5-second gif from the pictures
         gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i -vf "fps=1/2" {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i {self.pic_dir}/%*.jpg -vf "fps=1/2" -c:v gif {gif_path}'
         print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
         
