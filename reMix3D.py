@@ -27,13 +27,16 @@ def get_battery():
     global BATTERY
     output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
     if(output):
-        BATTERY = output.capitalize().strip("\n")
-        if BATTERY == "Battery: 100":
-            return BATTERY + "%"
-        elif isinstance(BATTERY[0:13], float):
-            return BATTERY[0:13] + "%"
-        else:
-            return ""
+        BATTERY = output.capitalize().strip("\n").split(" ")
+        
+        # Extract and convert the battery value to an integer
+        try:
+            battery_value = int(float(BATTERY[1]))
+        except ValueError:
+            return "Invalid Battery Value"
+
+        # Format and return
+        return f"BATTERY: {battery_value}%"
     else:
         return ""
     
@@ -95,6 +98,10 @@ class ReMix3D(threading.Thread):
         self.battery = Text(self.app, color="white", grid=[
                 0, 2], text="\n"+ get_battery(), size=18)
 
+    def delete_all_files(self):
+        subprocess.Popen(["rm", "-rf", self.video_final_dir +"\*"]).wait()
+        print("(delete_all_files) All files deletes")
+
     def delete_file(self):
         # Delete the selected file and update the list
         if self.file_listbox.value:
@@ -132,7 +139,7 @@ class ReMix3D(threading.Thread):
                            
     def close_gallery(self):
         # Destroy the gallery window
-        self.gallery_window.destroy()
+        self.gallery_window.hide()
     
     def close_settings(self):
         # Destroy the settings window
@@ -170,8 +177,11 @@ class ReMix3D(threading.Thread):
 
     def gallery_btn_function(self):
         # Step 1: Create the gallery window
-        self.gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
-        self.gallery_window.tk.attributes("-fullscreen", True)
+        if hasattr(self, 'gallery_window'):
+            self.gallery_window.show()
+        else:
+            self.gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
+            self.gallery_window.tk.attributes("-fullscreen", True)
         
         # Step 2: Display the loading message
         loading_box = Box(self.gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
@@ -210,14 +220,14 @@ class ReMix3D(threading.Thread):
             self.show_preview(self.file_listbox.value)  # Display the preview for the first file
         
         # Navigation buttons in a Box at Row 2
-        button_box = Box(self.gallery_window, layout="grid", grid=[0,2], width="fill")
-        prev_btn = PushButton(button_box, text="Previous", grid=[0,0], command=self.previous_file)
-        next_btn = PushButton(button_box, text="Next", grid=[1,0], command=self.next_file)
-        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], command=self.delete_file)
+        button_box = Box(self.gallery_window, layout="grid", grid=[0,2,2,1], width="fill", height="fill")  # colspan set to 2
+        prev_btn = PushButton(button_box, text="Previous", grid=[0,0], width=18, height=3, command=self.previous_file)
+        next_btn = PushButton(button_box, text="Next", grid=[1,0], width=18, height=3,command=self.next_file)
+        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], width=10, height=3,command=self.delete_file)
+        # delete_all_btn = PushButton(button_box, text="Delete All", grid=[3,0], width=10, height=3, command=self.delete_all_files)
         
         # Home button in Row 3
-        home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3], width="fill", align="bottom", command=self.close_gallery)
-        
+        home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3,2,1], width=8, height=4, align="bottom", command=self.close_gallery)  # colspan set to 2
         
         # Set text colors for buttons
         for btn in [prev_btn, next_btn, delete_btn, home_btn]:
@@ -226,9 +236,12 @@ class ReMix3D(threading.Thread):
         self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
         
     def settings_btn_function(self):
-        # Step 1: Create the gallery window
-        self.settings_window = Window(self.app, title="Settings", layout="grid", width=800, bg="black", height=480)
-        self.settings_window.tk.attributes("-fullscreen", True)
+        if hasattr(self, 'settings_window'):
+            self.settings_window.show()
+        else:
+            # Step 1: Create the gallery window
+            self.settings_window = Window(self.app, title="Settings", layout="grid", width=800, bg="black", height=480)
+            self.settings_window.tk.attributes("-fullscreen", True)
 
         # Create a centered wrapper box
         wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height=480, align="top")

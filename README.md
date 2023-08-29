@@ -23,8 +23,6 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
 
 - Design Enclosure
 
-- Print Enclosure
-
 - Fix Wi-Fi bug
 
 - Homescreen/GUI with 4 buttons
@@ -32,19 +30,12 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
 
 - Upload to RClone Functionality
 
-- Picture functionality
-  - Take Picture
-  - Turn Picture into GIF
-
 - Gallery functionality
   - Sometimes pictures dissapear
-  -  View GIFs
 
-[] Battery Doesn't always display properly
+- Fine Tuning
 
-[] Fine Tuning
-
-[] USB Storage Functionality
-- [] Mount USB
-- [] Detect in Settings
-- [] Toggle Between USB only and SD Card and USB Storage
+- USB Storage Functionality
+  - Mount USB
+  - Detect in Settings
+  - Toggle Between USB only and SD Card and USB Storage
