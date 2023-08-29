@@ -531,7 +531,8 @@ class ReMix3D(threading.Thread):
             "--vflip", "--width", str(self.resolution[0]) ,"--height", str(self.resolution[1]),
             "--qt-preview",
             "-t", "0",
-            "--autofocus-on-capture",
+            "--autofocus-speed", 'fast',
+            '--autofocus-mode', 'continuous'
             "-k"
         ]
         self.red_led_on()
@@ -546,20 +547,20 @@ class ReMix3D(threading.Thread):
         if self.rotary_encoder_full_revolution():
             print("Rotary encoder triggered. Sending input to subprocess...")
             try:
-                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=5)
+                stdout, stderr = process.communicate(input=b'\n', timeout=5)
                 if stdout:
                     print(f"STDOUT: {stdout}")
                 if stderr:
                     print(f"STDERR: {stderr}")
             except subprocess.TimeoutExpired:
                 print("(process_picture)Timed out!")
-                if process.poll() is None:
-                    print("Killing and terminating the process.")
-                    process.kill()
-                    process.terminate()
-                else:
-                    print("Process already terminated.")
-                    subprocess.Popen(['pkill', 'libcamera-still']).wait()
+            if process.poll() is None:
+                print("Killing and terminating the process.")
+                process.kill()
+                process.terminate()
+            else:
+                print("Process already terminated.")
+                subprocess.Popen(['pkill', 'libcamera-still']).wait()
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
