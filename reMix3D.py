@@ -143,7 +143,7 @@ class ReMix3D(threading.Thread):
     
     def close_settings(self):
         # Destroy the settings window
-        self.settings_window.destroy()
+        self.settings_window.hide()
     
     def show_preview(self, file_name):
         base_name = os.path.splitext(file_name)[0]
