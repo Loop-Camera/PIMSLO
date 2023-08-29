@@ -118,9 +118,17 @@ class ReMix3D(threading.Thread):
             self.show_preview(self.file_listbox.value)
 
     def play_video(self, file_name):
-        # Play the video using an external player (vlc for Raspberry Pi)
-        video_path = os.path.join(self.video_final_dir, file_name)
-        subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+        # Extract the file extension from the file_name
+        _, file_extension = os.path.splitext(file_name)
+
+        # Check if the file extension is '.mp4'
+        if file_extension.lower() == '.mp4':
+            # Play the video using an external player (vlc for Raspberry Pi)
+            video_path = os.path.join(self.video_final_dir, file_name)
+            subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+        else:
+            print(f"File {file_name} is not an MP4 video. Skipping.")
+            return
                            
     def close_gallery(self):
         # Destroy the gallery window
