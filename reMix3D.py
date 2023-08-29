@@ -537,16 +537,16 @@ class ReMix3D(threading.Thread):
         self.red_led_on()
     
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print(f"Running command: {' '.join(command)}")
         time.sleep(3)
         subprocess.Popen(['xdotool', 'key', 'alt+F11'])
-        print(f"Running command: {' '.join(command)}")
         
         print("Waiting for rotary encoder...")
         
         if self.rotary_encoder_full_revolution():
             print("Rotary encoder triggered. Sending input to subprocess...")
             try:
-                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=3)
+                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=5)
                 if stdout:
                     print(f"STDOUT: {stdout}")
                 if stderr:
