@@ -532,7 +532,7 @@ class ReMix3D(threading.Thread):
             "--qt-preview",
             "-t", "0",
             "--autofocus-speed", 'fast',
-            '--autofocus-mode', 'continuous'
+            '--autofocus-mode', 'continuous', 
             "-k"
         ]
         self.red_led_on()
