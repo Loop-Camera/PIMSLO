@@ -21,21 +21,22 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
 
 ## Various Features and ToDO list
 
-- Design Enclosure
-
-- Fix Wi-Fi bug
-
-- Homescreen/GUI with 4 buttons
-  -  Images for each button
+- Fix Wi-Fi bugs
+  - Wi-Fi not connecting on boot
+  - Wi-Fi not not starting with an IP address
 
 - Upload to RClone Functionality
 
-- Gallery functionality
-  - Sometimes pictures dissapear
-
-- Fine Tuning
+- Design Enclosure
 
 - USB Storage Functionality
   - Mount USB
   - Detect in Settings
   - Toggle Between USB only and SD Card and USB Storage
+
+- Homescreen/GUI with 4 buttons
+  -  Images for each button
+
+- Fine Tuning
+  - Video
+  - Pictures/GIFs
