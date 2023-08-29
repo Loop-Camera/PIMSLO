@@ -535,11 +535,11 @@ class ReMix3D(threading.Thread):
             "-k"
         ]
         self.red_led_on()
-        time.sleep(5)
-        subprocess.Popen(['xdotool', 'key', 'alt+F11'])
-        print(f"Running command: {' '.join(command)}")
     
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(3)
+        subprocess.Popen(['xdotool', 'key', 'alt+F11'])
+        print(f"Running command: {' '.join(command)}")
         
         print("Waiting for rotary encoder...")
         
