@@ -526,19 +526,29 @@ class ReMix3D(threading.Thread):
             "--autofocus-on-capture",
             "-k"
         ]
-        process = subprocess.Popen(command, stdin=subprocess.PIPE)
+        print(f"Running command: {' '.join(command)}")
+    
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         
-        # Wait for rotary encoder's input and then send input to stdin to take the picture
+        print("Waiting for rotary encoder...")
+        
         if self.rotary_encoder_full_revolution():
+            print("Rotary encoder triggered. Sending input to subprocess...")
             try:
-                process.communicate(input=b'\n\n\n', timeout=3)
+                stdout, stderr = process.communicate(input=b'\n\n\n', timeout=5)
+                if stdout:
+                    print(f"STDOUT: {stdout}")
+                if stderr:
+                    print(f"STDERR: {stderr}")
             except subprocess.TimeoutExpired:
                 print("(process_picture)Timed out!")
                 time.sleep(0.5)
-                if process.poll():
+                if process.poll() is None:
+                    print("Killing and terminating the process.")
                     process.kill()
                     process.terminate()
                 else:
+                    print("Process already terminated.")
                     subprocess.Popen(['pkill', 'libcamera-still']).wait()
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
@@ -590,11 +600,14 @@ class ReMix3D(threading.Thread):
 
         for command in crop_commands:
             subprocess.call(command, shell=True)
+            
+        # remove the original picture
+        os.remove(pic_path)
 
     def create_gif(self):
         # Create a 5-second gif from the pictures
         gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/5 -i {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i -vf "fps=1/2" {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
         print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
         
