@@ -321,6 +321,16 @@ class ReMix3D(threading.Thread):
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
         self.led_off()
         return
+
+    def kill_still(self):
+        print("Killing Pictures...")
+        if self.video_process:
+            print("Picture Process Found...")
+            self.video_process.terminate()  # Send a termination signal to the process
+            self.video_process.wait()       # Wait for the process to finish
+        subprocess.Popen(['pkill', 'libcamera-still']).wait()
+        self.led_off()
+        return
             
     def setup_gpio(self):
         try:
@@ -437,7 +447,7 @@ class ReMix3D(threading.Thread):
             for frame in frames:
                 f.write(f"file '{frame}'\n")
         print("(reorder_and_combine_frames)Making Final Video")
-        final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}_spliced_video.mp4")
+        final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
         subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
 
     def cleanup(self):
@@ -464,7 +474,8 @@ class ReMix3D(threading.Thread):
                 previous_value = current_value
             else:
                 print("(process_video) Value hasn't changed, stopping recording")
-                self.kill_recording()
+                # self.kill_recording()
+                self.kill_picture()
                 self.recorder_thread.join()
                 time.sleep(3)
                 self.video_process = None
@@ -505,6 +516,7 @@ class ReMix3D(threading.Thread):
         time.sleep(0.5)
         # Run libcamera-still command
         pic_path = os.path.join(self.pic_dir, "captured.jpg")
+        print("(process_picture)", pic_path)
         command = [
             "libcamera-still",
             "-o", pic_path,
@@ -518,26 +530,30 @@ class ReMix3D(threading.Thread):
         
         # Wait for rotary encoder's input and then send input to stdin to take the picture
         if self.rotary_encoder_full_revolution():
-            process.communicate(input=b'\n')
-            time.sleep(0.5)
-            # process.wait()
-            subprocess.Popen(['pkill', 'libcamera-still']).wait()
-            time.sleep(0.5)
-        
-        # kill the process
-        # subprocess.Popen(['pkill', 'libcamera-still']).wait()
-        # time.sleep(0.5)
+            try:
+                process.communicate(input=b'\n\n\n', timeout=3)
+            except subprocess.TimeoutExpired:
+                print("(process_picture)Timed out!")
+                time.sleep(0.5)
+                if process.poll():
+                    process.kill()
+                    process.terminate()
+                else:
+                    subprocess.Popen(['pkill', 'libcamera-still']).wait()
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
         self.green_led_on(0.1)
+        print("(process_picture)Cropping Picture And Extracting Frames")
         step_text.value = "Cropping picture and extrating frames..."
         self.processing_window.update()
         self.processing_window.show()
         # Crop the picture
         self.crop_picture(pic_path)
         self.green_led_on(0.3)
+        time.sleep(5)
+        print("(process_picture) Creating GIF")
         step_text.value = "Creating GIF..."
         self.processing_window.update()
         self.processing_window.show()
@@ -560,7 +576,7 @@ class ReMix3D(threading.Thread):
             time.sleep(0.5)
             current_value = abs(int(self.encoder.position))
             print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
-            if (current_value > previous_value + 22 ) or (current_value < previous_value - 22 ):
+            if (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
                 return True  
     
     def crop_picture(self, pic_path):
@@ -577,8 +593,9 @@ class ReMix3D(threading.Thread):
 
     def create_gif(self):
         # Create a 5-second gif from the pictures
-        gif_path = os.path.join(self.video_raw_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error --framerate 1/5 -i {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
+        gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/5 -i {self.pic_dir}/%*.jpg -c:v gif {gif_path}'
+        print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
         
 

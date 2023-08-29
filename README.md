@@ -20,20 +20,30 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
 ```
 
 ## Various Features and ToDO list
-[] Design Enclosure
-[] Print Enclosure
-[] Fix Wi-Fi bug
-[] Homescreen/GUI with 4 buttons
-- [] Images for each button
-[] Upload to RClone Functionality
-[] Picture functionality
-- [] Take Picture
-- [] Turn Picture into GIF
-[] Gallery functionality
-- [] Sometimes pictures dissapear
-- [] View GIFs
+
+- Design Enclosure
+
+- Print Enclosure
+
+- Fix Wi-Fi bug
+
+- Homescreen/GUI with 4 buttons
+  -  Images for each button
+
+- Upload to RClone Functionality
+
+- Picture functionality
+  - Take Picture
+  - Turn Picture into GIF
+
+- Gallery functionality
+  - Sometimes pictures dissapear
+  -  View GIFs
+
 [] Battery Doesn't always display properly
+
 [] Fine Tuning
+
 [] USB Storage Functionality
 - [] Mount USB
 - [] Detect in Settings
