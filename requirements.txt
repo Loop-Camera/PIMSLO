@@ -7,3 +7,4 @@ adafruit_extended_bus
 Pillow
 guizero
 guizero[images]
+shutil

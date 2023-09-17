@@ -3,6 +3,7 @@ import sys
 import time
 import subprocess
 import threading
+import shutil
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
@@ -43,6 +44,7 @@ def get_battery():
 class ReMix3D(threading.Thread):
     def __init__(self, resolution=(1920, 1080), framerate=15):
         super().__init__()
+        self.debug = True
         self.resolution = resolution
         self.framerate = framerate
         self.recording = False
@@ -409,6 +411,9 @@ class ReMix3D(threading.Thread):
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+        if(self.debug):
+            self.originals_dir = f"/home/pi/Pictures/originals/{self.current_date}"
+            os.makedirs(self.originals_dir, exist_ok=True)
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
@@ -441,6 +446,7 @@ class ReMix3D(threading.Thread):
         for command in crop_commands:
             subprocess.run(command, shell=True)
             time.sleep(1)
+
         return video_names
 
     def extract_frames(self, video_names):
@@ -593,6 +599,20 @@ class ReMix3D(threading.Thread):
         self.processing_window.show()
         self.create_gif()
         self.green_led_on(0.5)
+        # show the newly created GIF on the screen
+        if(self.debug):
+            # show the original picture for 3 seconds
+            step_text.value = "Original Picture"
+            Picture(self.processing_window, image=self.original_pic_path, grid=[0,2])
+            self.processing_window.update()
+            self.processing_window.show()
+            time.sleep(4)
+            
+        step_text.value = self.gif_path
+        Picture(self.processing_window, image=self.gif_path, grid=[0,2])
+        self.processing_window.update()
+        self.processing_window.show()
+        time.sleep(8)
         # cleanup old files and setup new directories
         step_text.value = "Cleaning up..."
         self.processing_window.update()
@@ -624,14 +644,20 @@ class ReMix3D(threading.Thread):
 
         for command in crop_commands:
             subprocess.call(command, shell=True)
-            
+            time.sleep(1)
+        
+        if(self.debug):
+            # copy the original picture to the self.originals_dir
+            self.original_pic_path = shutil.copy2(pic_path, self.originals_dir)
+            print("(crop_picture) Copied original picture to originals directory")
+
         # remove the original picture
         os.remove(pic_path)
 
     def create_gif(self):
         # Create a 5-second gif from the pictures
-        gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 1/2 -i {self.pic_dir}/%*.jpg -y -vf "fps=1/2" -c:v gif {gif_path}'
+        self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 0.67 -i {self.pic_dir}/%*.jpg -y -vf "fps=0.67" -c:v gif {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
         
