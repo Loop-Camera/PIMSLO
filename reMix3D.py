@@ -248,7 +248,7 @@ class ReMix3D(threading.Thread):
         # Create a centered wrapper box
         wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height=480, align="top")
         # USB Settings Title
-        Text(wrapper_box, text="SETTINGS", grid=[0,0], size=32, font="Arial", color="white", bg="black")
+        Text(wrapper_box, text="SETTINGS", grid=[0,0], size=30, font="Arial", color="white", bg="black")
         
         # RClone Sync Button
         rclone_btn = PushButton(wrapper_box, text="Sync - RClone", grid=[0,1], command=self.sync_rclone_function)
@@ -510,8 +510,8 @@ class ReMix3D(threading.Thread):
                 break
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
-        step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
+        self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
+        step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
         self.green_led_on(0.1)
         step_text.value = "Cropping video..."
         self.processing_window.update()
@@ -582,8 +582,8 @@ class ReMix3D(threading.Thread):
                 subprocess.Popen(['pkill', 'libcamera-still']).wait()
         self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, color="white", text="Processing...\n\n\n", size=34, grid=[0,0])
-        step_text = Text(self.processing_window, color="white", text="", size=26, grid=[0,1])
+        self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
+        step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
         self.green_led_on(0.1)
         print("(process_picture)Cropping Picture And Extracting Frames")
         step_text.value = "Cropping picture and extrating frames..."
@@ -602,17 +602,22 @@ class ReMix3D(threading.Thread):
         # show the newly created GIF on the screen
         if(self.debug):
             # show the original picture for 3 seconds
-            step_text.value = "Original Picture"
-            Picture(self.processing_window, image=self.original_pic_path, grid=[0,2])
+            step_text.value = "ORIG: " + self.original_pic_path
+            Picture(self.processing_window, image=self.original_pic_path, grid=[0,2], width=600, height=400)
             self.processing_window.update()
             self.processing_window.show()
             time.sleep(4)
             
-        step_text.value = self.gif_path
-        Picture(self.processing_window, image=self.gif_path, grid=[0,2])
-        self.processing_window.update()
-        self.processing_window.show()
-        time.sleep(8)
+        step_text.value = "GIF: "+ self.gif_path
+        Picture(self.processing_window, image=self.gif_path, grid=[0,2], width=600, height=400)
+        
+        start_time = time.time()
+
+        while time.time() - start_time < 8:
+            self.processing_window.update()
+            self.processing_window.show()
+            time.sleep(0.25)  # sleep for a short time to prevent high CPU usage
+        
         # cleanup old files and setup new directories
         step_text.value = "Cleaning up..."
         self.processing_window.update()
@@ -655,11 +660,19 @@ class ReMix3D(threading.Thread):
         os.remove(pic_path)
 
     def create_gif(self):
-        # Create a 5-second gif from the pictures
+        # Create a gif from the pictures
         self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 0.67 -i {self.pic_dir}/%*.jpg -y -vf "fps=0.67" -c:v gif {self.gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%*.jpg -y -vf "loop=loop=5:size=2:start=0,fps=2" -c:v gif {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.call(gif_command, shell=True)
+        time.sleep(1)
+        
+         # Trim the first second from the created GIF
+        trim_command = f'ffmpeg -hide_banner -loglevel error -i {self.gif_path} -vf "trim=start=1" -y -c:v gif {self.gif_path}'
+        print("(trim_gif)", trim_command)
+        # Execute the trim command
+        subprocess.call(trim_command, shell=True)
+        time.sleep(1)
         
 
 if __name__ == '__main__':
