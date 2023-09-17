@@ -206,6 +206,7 @@ class ReMix3D(threading.Thread):
                     # Calculate midpoint
                     midpoint = duration / 2
                     print("Midpoint", midpoint)
+                    # TODO: Replace subprocess.call with subprocess.run
                     subprocess.call(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path])
 
         # Step 3: Hide the loading message after previews are generated
@@ -477,6 +478,8 @@ class ReMix3D(threading.Thread):
         print("(reorder_and_combine_frames)Making Final Video")
         final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
         subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
+        # TODO: Create a Low Quality Preview GIF using the MP4
+        # Return that, so the user can see what they did
 
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
@@ -648,6 +651,7 @@ class ReMix3D(threading.Thread):
         ]
 
         for command in crop_commands:
+            # TODO: Replace subprocess.call with subprocess.run
             subprocess.call(command, shell=True)
             time.sleep(1)
         
@@ -662,16 +666,10 @@ class ReMix3D(threading.Thread):
     def create_gif(self):
         # Create a gif from the pictures
         self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%*.jpg -y -vf "loop=loop=5:size=2:start=0,fps=2" -c:v gif {self.gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%*.jpg -y -vf "loop=loop=5:size=4:start=0" -vf "fps=2" -c:v gif {self.gif_path}'
         print("(create_gif)", gif_command)
+        # TODO: Replace subprocess.call with subprocess.run
         subprocess.call(gif_command, shell=True)
-        time.sleep(1)
-        
-         # Trim the first second from the created GIF
-        trim_command = f'ffmpeg -hide_banner -loglevel error -i {self.gif_path} -vf "trim=start=1" -y -c:v gif {self.gif_path}'
-        print("(trim_gif)", trim_command)
-        # Execute the trim command
-        subprocess.call(trim_command, shell=True)
         time.sleep(1)
         
 
