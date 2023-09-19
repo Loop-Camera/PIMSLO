@@ -101,8 +101,16 @@ class ReMix3D(threading.Thread):
                 0, 2], text="\n"+ get_battery(), size=18)
 
     def delete_all_files(self):
-        subprocess.Popen(["rm", "-rf", self.video_final_dir +"\*"]).wait()
+        rm_command = "rm -rf " + self.video_final_dir + "/*"
+        subprocess.run(rm_command, shell=True, check=True)
         print("(delete_all_files) All files deletes")
+        # List only .mp4 and .gif files in the directory
+        self.files = []
+        # Create a ListBox in Column 0, Row 0
+        self.file_listbox = ListBox(self.gallery_window, items=self.files, grid=[0,0], width=400, height=300, command=self.show_preview)
+        self.file_listbox.text_color = "white"
+        self.gallery_window.update()
+        self.gallery_window.show()
 
     def delete_file(self):
         # Delete the selected file and update the list
@@ -191,9 +199,9 @@ class ReMix3D(threading.Thread):
         loading_text.text_color = "white"
         
         # List only .mp4 and .gif files in the directory
-        files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
+        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
 
-        for file in files:
+        for file in self.files:
             if file.endswith(".mp4"):
                 video_path = os.path.join(self.video_final_dir, file)
                 preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
@@ -206,14 +214,13 @@ class ReMix3D(threading.Thread):
                     # Calculate midpoint
                     midpoint = duration / 2
                     print("Midpoint", midpoint)
-                    # TODO: Replace subprocess.call with subprocess.run
-                    subprocess.call(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path])
+                    subprocess.run(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path], check=True)
 
         # Step 3: Hide the loading message after previews are generated
         loading_text.hide()
             
         # Create a ListBox in Column 0, Row 0
-        self.file_listbox = ListBox(self.gallery_window, items=files, grid=[0,0], width=400, height=300, command=self.show_preview)
+        self.file_listbox = ListBox(self.gallery_window, items=self.files, grid=[0,0], width=400, height=300, command=self.show_preview)
         self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
@@ -226,14 +233,14 @@ class ReMix3D(threading.Thread):
         button_box = Box(self.gallery_window, layout="grid", grid=[0,2,2,1], width="fill", height="fill")  # colspan set to 2
         prev_btn = PushButton(button_box, text="Previous", grid=[0,0], width=18, height=3, command=self.previous_file)
         next_btn = PushButton(button_box, text="Next", grid=[1,0], width=18, height=3,command=self.next_file)
-        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], width=10, height=3,command=self.delete_file)
-        # delete_all_btn = PushButton(button_box, text="Delete All", grid=[3,0], width=10, height=3, command=self.delete_all_files)
+        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], width=18, height=3,command=self.delete_file)
+        delete_all_btn = PushButton(button_box, text="Delete All", grid=[3,0], width=18, height=3, command=self.delete_all_files)
         
         # Home button in Row 3
         home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3,2,1], width=8, height=4, align="bottom", command=self.close_gallery)  # colspan set to 2
         
         # Set text colors for buttons
-        for btn in [prev_btn, next_btn, delete_btn, home_btn]:
+        for btn in [prev_btn, next_btn, delete_btn, home_btn, delete_all_btn]:
             btn.text_color = "white"
         # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
         self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
@@ -412,9 +419,8 @@ class ReMix3D(threading.Thread):
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
-        if(self.debug):
-            self.originals_dir = f"/home/pi/Pictures/originals/{self.current_date}"
-            os.makedirs(self.originals_dir, exist_ok=True)
+        self.originals_dir = f"/home/pi/Pictures/originals/{self.current_date}"
+        os.makedirs(self.originals_dir, exist_ok=True)
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
         os.makedirs(self.video_final_dir, exist_ok=True)
@@ -429,7 +435,7 @@ class ReMix3D(threading.Thread):
             shell=True)
         self.red_led_on()
         self.recording = True
-        time.sleep(2)
+        time.sleep(3)
         subprocess.Popen(['xdotool', 'key', 'alt+F11'])
 
 
@@ -446,7 +452,7 @@ class ReMix3D(threading.Thread):
         print("Cropping Video")
         for command in crop_commands:
             subprocess.run(command, shell=True)
-            time.sleep(1)
+            time.sleep(0.25)
 
         return video_names
 
@@ -472,14 +478,17 @@ class ReMix3D(threading.Thread):
         # Save the list of ordered frames to a text file
         print("(reorder_and_combine_frames)Writing Frame Order to Text File")
         frame_list_path = os.path.join(self.video_raw_dir, "frame_list.txt")
-        with open(frame_list_path, "w") as f:
-            for frame in frames:
-                f.write(f"file '{frame}'\n")
-        print("(reorder_and_combine_frames)Making Final Video")
-        final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
-        subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
-        # TODO: Create a Low Quality Preview GIF using the MP4
-        # Return that, so the user can see what they did
+        if(frame_list_path):
+            with open(frame_list_path, "w") as f:
+                for frame in frames:
+                    f.write(f"file '{frame}'\n")
+            print("(reorder_and_combine_frames)Making Final Video")
+            final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)        
+            # TODO: Create a Low Quality Preview GIF using the MP4
+            # Return that, so the user can see what they did
+        else:
+            print("(reorder_and_combine_frames): ERROR, no Frames List Path!")
 
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
@@ -543,9 +552,9 @@ class ReMix3D(threading.Thread):
         
     def process_picture(self):
         self.setup_directories()
-        time.sleep(0.5)
+        time.sleep(0.25)
         # Run libcamera-still command
-        pic_path = os.path.join(self.pic_dir, "captured.jpg")
+        pic_path = os.path.join(self.pic_dir, "captured.png")
         print("(process_picture)", pic_path)
         command = [
             "libcamera-still",
@@ -588,6 +597,14 @@ class ReMix3D(threading.Thread):
         self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
         self.green_led_on(0.1)
+        # copy the original picture to the self.originals_dir
+        self.original_pic_path = shutil.copy2(pic_path, self.originals_dir)
+        print("(crop_picture) Copied original picture to originals directory")
+        # show the original picture for 3 seconds
+        step_text.value = "ORIG: " + self.original_pic_path
+        Picture(self.processing_window, image=self.original_pic_path, grid=[0,2], width=600, height=400)
+        self.processing_window.update()
+        self.processing_window.show()
         print("(process_picture)Cropping Picture And Extracting Frames")
         step_text.value = "Cropping picture and extrating frames..."
         self.processing_window.update()
@@ -595,7 +612,6 @@ class ReMix3D(threading.Thread):
         # Crop the picture
         self.crop_picture(pic_path)
         self.green_led_on(0.3)
-        time.sleep(5)
         print("(process_picture) Creating GIF")
         step_text.value = "Creating GIF..."
         self.processing_window.update()
@@ -603,30 +619,20 @@ class ReMix3D(threading.Thread):
         self.create_gif()
         self.green_led_on(0.5)
         # show the newly created GIF on the screen
-        if(self.debug):
-            # show the original picture for 3 seconds
-            step_text.value = "ORIG: " + self.original_pic_path
-            Picture(self.processing_window, image=self.original_pic_path, grid=[0,2], width=600, height=400)
-            self.processing_window.update()
-            self.processing_window.show()
-            time.sleep(4)
-            
-        step_text.value = "GIF: "+ self.gif_path
+        step_text.value = "GIF: " + self.gif_path
         Picture(self.processing_window, image=self.gif_path, grid=[0,2], width=600, height=400)
         
         start_time = time.time()
 
-        while time.time() - start_time < 8:
+        while time.time() - start_time < 5:
             self.processing_window.update()
             self.processing_window.show()
             time.sleep(0.25)  # sleep for a short time to prevent high CPU usage
         
         # cleanup old files and setup new directories
-        step_text.value = "Cleaning up..."
         self.processing_window.update()
         self.processing_window.show()
-        self.cleanup()
-        time.sleep(1)
+        # self.cleanup()
         self.led_off()
         self.processing_window.destroy()
         print("(process_picture)Cleanup and return to main menu")
@@ -644,21 +650,15 @@ class ReMix3D(threading.Thread):
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "top_left.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "top_right.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "bottom_left.jpg")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "bottom_right.jpg")}'
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "0001.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "0002.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "0003.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
         for command in crop_commands:
-            # TODO: Replace subprocess.call with subprocess.run
-            subprocess.call(command, shell=True)
-            time.sleep(1)
-        
-        if(self.debug):
-            # copy the original picture to the self.originals_dir
-            self.original_pic_path = shutil.copy2(pic_path, self.originals_dir)
-            print("(crop_picture) Copied original picture to originals directory")
+            subprocess.run(command, shell=True, check=True)
+            time.sleep(0.25)
 
         # remove the original picture
         os.remove(pic_path)
@@ -666,11 +666,10 @@ class ReMix3D(threading.Thread):
     def create_gif(self):
         # Create a gif from the pictures
         self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%*.jpg -y -vf "loop=loop=5:size=4:start=0" -vf "fps=2" -c:v gif {self.gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%04d.png -vf "fps=2" -y -c:v gif -loop 5 {self.gif_path}'
         print("(create_gif)", gif_command)
-        # TODO: Replace subprocess.call with subprocess.run
-        subprocess.call(gif_command, shell=True)
-        time.sleep(1)
+        subprocess.run(gif_command, shell=True, check=True)
+        time.sleep(0.25)
         
 
 if __name__ == '__main__':
