@@ -33,16 +33,14 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
 ```
 
 ## Various Features and ToDO list
-
-- Fix Wi-Fi bugs
-  - Wi-Fi not connecting on boot
-  - Wi-Fi not not starting with an IP address
+- Fine Tuning
+  - Pictures/GIFs
+    - Debug Raw Pictures, Manually arrange and format
+  - Videos
 
 - Settings Screen
+  - Full Screen Text, Centered And Bigger Buttons 
   - Continious Picture Mode Option
-  - Full Screen Text, And Bigger Buttons
-
-- Continious Picture Mode
 
 - Upload to RClone Functionality
 
@@ -51,9 +49,9 @@ DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
   - Detect in Settings
   - Toggle Between USB only and SD Card and USB Storage
 
-- Fine Tuning
-  - Video
-  - Pictures/GIFs
+- Continious Picture Mode
+  - Take Multiple Pictures with "Flash White" Screen In Between Pictures
+  - When Rotary Encoder is Pressed in, Process All the Photos
 
 - Homescreen/GUI with 4 buttons
   -  Images for each button

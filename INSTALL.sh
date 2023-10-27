@@ -19,7 +19,7 @@ curl https://rclone.org/install.sh | sudo bash
 # Configure Rclone (which could be done via the web-interface?)
 echo "[DEBUG]:Install Rclone Config:"
 sudo mkdir -p /home/pi/.config/rclone/
-sudo cp -rf config/rclone.config /home/pi/.config/rclone/
+sudo cp -rf config/rclone.conf /home/pi/.config/rclone/
 
 # Remember to name it "MemoryDevice" also remember to not change the root directory of the mount point
 sudo install -m 644 *.service /etc/systemd/system/ 
@@ -52,6 +52,9 @@ echo  "[DEBUG]:Avahi Daemon Install"
 sudo apt-get install avahi-daemon -y
 sudo systemctl status avahi-daemon
 sudo systemctl enable avahi-daemon
+
+# RaspAP
+curl -sL https://install.raspap.com | bash
 
 # netcat
 sudo apt-get install -y netcat

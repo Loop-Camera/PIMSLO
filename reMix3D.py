@@ -8,10 +8,41 @@ from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
 from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup
-from os import popen, path, remove
+from os import popen, path
 import socket
+import urllib.request
+import datetime
+from subprocess import Popen
+import psutil
 
 global BATTERY
+
+def is_usb_drive(partition):
+    try:
+        if 'usb' in partition.device or '/media/' in partition.mountpoint:
+            return True
+    except AttributeError:
+        pass
+    return False
+
+def is_drive_writeable(mountpoint):
+    test_file = os.path.join(mountpoint, "write_test.txt")
+    try:
+        with open(test_file, 'w') as f:
+            f.write('test')
+        os.remove(test_file)
+        return True
+    except:
+        return False
+
+def check_usb_drives():
+    partitions = psutil.disk_partitions()
+    for partition in partitions:
+        if is_usb_drive(partition):
+            if is_drive_writeable(partition.mountpoint):
+                return partition.mountpoint
+            else:
+                return
 
 def get_charging():
     global CHARGING
@@ -47,10 +78,13 @@ class ReMix3D(threading.Thread):
         self.debug = True
         self.resolution = resolution
         self.framerate = framerate
+        self.pic_framerate = 4
+        self.loop_count = 8
         self.recording = False
         self.current_file_index = 0
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.video_final_dir = "/home/pi/Videos/final"
+        self.drive_location = "/home/pi/drive/Garage_Videos/"
         self.usb_option = None
         
         # Initialize GPIOs and peripherals
@@ -254,18 +288,19 @@ class ReMix3D(threading.Thread):
             self.settings_window.tk.attributes("-fullscreen", True)
 
         # Create a centered wrapper box
-        wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height=480, align="top")
+        wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height="fill")
+        wrapper_box.tk.grid(row=0, column=0, padx=200, pady=50, sticky="nsew")
         # USB Settings Title
         Text(wrapper_box, text="SETTINGS", grid=[0,0], size=30, font="Arial", color="white", bg="black")
         
         # RClone Sync Button
-        rclone_btn = PushButton(wrapper_box, text="Sync - RClone", grid=[0,1], command=self.sync_rclone_function)
+        rclone_btn = PushButton(wrapper_box, text="Sync - RClone", grid=[0,1], command=self.sync_rclone)
 
         # USB Settings Title
         Text(wrapper_box, text="USB Settings", grid=[0,2], size=24, font="Arial", color="white", bg="black")
 
         # USB ButtonGroup Options
-        self.usb_options = ButtonGroup(wrapper_box, options=[["Save Only to USB", "USB_ONLY"], ["Save to USB and Local", "USB_LOCAL"]], grid=[0,3], selected="USB_ONLY", horizontal=True, command=self.usb_settings)
+        usb_btn = PushButton(wrapper_box, text="Sync - USB", grid=[0,3], command=self.sync_usb)
 
         # Resolution Title
         self.resolution_text = Text(wrapper_box, text="Resolution", grid=[0,4], size=24, font="Arial", color="white", bg="black")
@@ -277,15 +312,51 @@ class ReMix3D(threading.Thread):
             res_option = "720p"
         else:
             res_option = "1080p"
+
         self.resolution_options = ButtonGroup(wrapper_box, options=[["1080p", "1080p"], ["720p", "720p"]], grid=[0,5], selected=res_option, horizontal=True, command=self.resolution_settings)
         self.resolution_text.value = f"Resolution: {self.resolution_options.value_text}"
         
-        # Home button in Row 3
-        home_btn = PushButton(wrapper_box, text="Home", grid=[0,6], width="fill", align="bottom", command=self.close_settings)
+        # Framerate Settings
+        Text(wrapper_box, text="Framerate:", grid=[0,6], size=16, font="Arial", color="white", bg="black")
+        
+        # Minus and Plus buttons for framerate
+        framerate_minus_btn = PushButton(wrapper_box, text="-", grid=[1,7], width="fill", command=self.decrease_framerate)
+        self.framerate_label = Text(wrapper_box, text=str(self.pic_framerate), grid=[2,7], size=14, font="Arial", color="white", bg="black")
+        framerate_plus_btn = PushButton(wrapper_box, text="+", grid=[3,7], width="fill", command=self.increase_framerate)
+
+        # Loop Count Settings
+        Text(wrapper_box, text="Loop Count:", grid=[0,8], size=16, font="Arial", color="white", bg="black")
+        
+        # Minus and Plus buttons for loop count
+        loop_count_minus_btn = PushButton(wrapper_box, text="-", grid=[1,9], width="fill", command=self.decrease_loop_count)
+        self.loop_count_label = Text(wrapper_box, text=str(self.loop_count), grid=[2,9], size=14, font="Arial", color="white", bg="black")
+        loop_count_plus_btn = PushButton(wrapper_box, text="+", grid=[3,9], width="fill", command=self.increase_loop_count)
+
+        # Home button in Row 8
+        home_btn = PushButton(wrapper_box, text="Home", grid=[0,10], width="fill", align="bottom", command=self.close_settings)
         
         # Set text colors for buttons
-        for btn in [rclone_btn, self.usb_options, self.resolution_options, home_btn]:
-            btn.text_color = "white"       
+        for btn in [rclone_btn, usb_btn, self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn]:
+            btn.text_color = "white"
+
+    # This can be outside of the main function
+    def decrease_framerate(self):
+        if self.pic_framerate > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
+            self.pic_framerate -= 1
+            self.framerate_label.value = str(self.pic_framerate)
+
+    def increase_framerate(self):
+        self.pic_framerate += 1
+        self.framerate_label.value = str(self.pic_framerate)
+
+    def decrease_loop_count(self):
+        if self.loop_count > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
+            self.loop_count -= 1
+            self.loop_count_label.value = str(self.loop_count)
+
+    def increase_loop_count(self):
+        self.loop_count += 1
+        self.loop_count_label.value = str(self.loop_count) 
         
 
     def usb_settings(self):
@@ -304,8 +375,156 @@ class ReMix3D(threading.Thread):
         # Update resolution settings in GUI
         self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
     
-    def sync_rclone_function(self):
-        pass
+    def sync_usb(self):
+        try:
+            self.usb_window.show()
+        except AttributeError:
+            self.usb_window = Window(self.app, bg="black", height=480,
+                                   width=480, layout="grid", title="USB Image Sync")
+        self.usb_window.tk.attributes("-fullscreen", True)
+        Text(self.usb_window, color="white", grid=[
+            0, 0], text="  Syncing USB Images", size=40)
+        self.usb_window.show()
+        self.usb_window.update()
+        
+        time.sleep(1)
+        
+        self.usb_path = check_usb_drives()
+        if(self.usb_path):
+            usb_text = Text(self.usb_window, color="white", grid=[
+                0, 1], text="USB Drive Found", size=22)
+            os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+            self.usb_window.update()
+            time.sleep(2)
+            usb_text = Text(self.usb_window, color="white", grid=[
+                0, 1], text="Syncing...", size=22)
+            self.usb_window.update()
+            time.sleep(1)
+            sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
+                                    self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
+            sync_usb.wait()
+            time.sleep(2)
+            usb_text = Text(self.usb_window, color="white", grid=[
+                0, 1], text="Success!", size=22)
+            self.usb_window.update()
+            time.sleep(3)
+            usb_text.hide()
+            self.usb_window.hide()
+        else:
+            print("Hiding USB Window")
+            usb_text = Text(self.usb_window, color="white", grid=[
+                0, 1], text="No USB Drive Found", size=22)
+            self.usb_window.update()
+            print("No USB Drive Found")
+            time.sleep(2)
+            usb_text.hide()
+            self.usb_window.hide()
+            return
+        
+    def sync_rclone(self):
+        self.interrupt = True
+        print("(upload_images) Sync Images Button Pressed")
+        try:
+            self.upload_window.show()
+        except AttributeError:
+            self.upload_window = Window(self.app, bg="black", height=480,
+                                   width=480, layout="grid", title="Upload Images(s)")
+        self.upload_window.tk.attributes("-fullscreen", True)
+        Text(self.upload_window, color="white", grid=[
+            0, 0], text="  Uploading Images", size=40)
+        
+        self.upload_window.show()
+        self.upload_window.update()
+        
+        time.sleep(1)
+        
+        print("Checking for Internet Connection")
+        try:
+            response = urllib.request.urlopen('http://www.google.com')
+            print("Internet Connection Found")
+            self.wifi_error = False
+        except:
+            print("No Internet Connection Found")
+            update_error_text = Text(self.upload_window, color="red", grid=[
+                0, 5], text="ERROR:No Internet Connection", size=22)
+            self.upload_window.update()
+            self.wifi_error = True
+            time.sleep(1)
+            update_error_text2 = Text(self.upload_window, color="white", grid=[
+                0, 6], text="Connect via config server & try again", size=20)
+            self.upload_window.update()
+            time.sleep(2)
+            update_error_text3 = Text(self.upload_window, color="white", grid=[
+                0, 7], text="Returning to Main Window", size=22)
+            self.upload_window.update()
+            time.sleep(2)
+            print("Hiding Upload Window")
+            self.upload_window.hide()
+            time.sleep(2)
+            update_error_text.hide()
+            update_error_text2.hide()
+            update_error_text3.hide()
+            return
+
+        time.sleep(1)
+        
+        update_text = Text(self.upload_window, color="white", grid=[
+            0, 4], text="Uploading, please wait", size=20)
+        self.upload_window.update()
+
+        # Check to see if drive is mounted
+        if path.ismount(self.drive_location):
+            date_str = datetime.datetime.now().strftime('%Y%m%d')
+            # Check if the directory exists
+            if not path.exists( str(self.drive_location) + date_str):
+                # If it doesn't exist, create it using POpen
+                Popen(['mkdir', str(self.drive_location) + date_str])
+            upload_recording_command = "rsync -avzP --update --append --remove-source-files" + \
+                str(self.video_final_dir
+                    ) + str(self.drive_location) + date_str + "/"
+            print("Upload Image(s) Command: " +
+                upload_recording_command)
+            upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
+                                    self.video_final_dir,  str(self.drive_location) + date_str + "/"])
+            upload_recording.wait()
+            time.sleep(2)
+        else:
+            print("No Drive Mounted, Please Mount Drive")
+            update_error_text = Text(self.upload_window, color="red", grid=[
+                0, 5], text="ERROR:No Drive Mounted", size=22)
+            self.upload_window.update()
+            time.sleep(1)
+            update_error_text2 = Text(self.upload_window, color="white", grid=[
+                0, 6], text="Fix via config server and try again", size=20)
+            self.upload_window.update()
+            time.sleep(1)
+            update_error_text3 = Text(self.upload_window, color="white", grid=[
+                0, 6], text="Returning to Main Window", size=22)
+            self.upload_window.update()
+            time.sleep(2)
+            print("Hiding Upload Window")
+            self.upload_window.hide()
+            update_text.hide()
+            update_error_text.hide()
+            update_error_text2.hide()
+            update_error_text3.hide()
+            return
+
+        update_text2 = Text(self.upload_window, color="green", grid=[
+            0, 5], text="Upload Finished!", size=24)
+        self.upload_window.update()
+        time.sleep(1)
+        update_text3 = Text(self.upload_window, color="white", grid=[
+            0, 6], text="Returning to Main Window", size=22)
+        self.upload_window.update()
+        time.sleep(2)
+        update_text.hide()
+        update_text2.hide()
+        update_text3.hide()
+        print("Hiding Upload Window")
+        self.upload_window.hide()
+        return
+        
 
     def update_battery_text(self):
         time.sleep(5)
@@ -314,6 +533,7 @@ class ReMix3D(threading.Thread):
             time.sleep(5)
 
     def check_wifi(self):
+        print("Checking Wifi Connectivity...")
         self.interrupt = False
         global IP_ADDR
         # Pull all the Network Information
@@ -326,21 +546,21 @@ class ReMix3D(threading.Thread):
             self.host = socket.gethostname()
             self.ssid = popen("iwgetid -r").read()
             self.wifi_error = False
+            print("Wifi Connected!")
         except IndexError:
             IP_ADDR = "192.168.1.1"
             self.gateway = "192.168.1.1"
-            self.ssid = "ReMix3D"
+            self.ssid = "PIMSLO"
             self.host = socket.gethostname()
-            self.moment_wifi_conf = popen(
-                "pm2 restart sol-wifi-conf --no-autorestart").read()
             self.wifi_error = True
+            print("Wifi Issues, Reset WIFI with Access Point")
 
     def run(self):
         self.initialize_main_menu()
         self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
         self.battery_thread.start()
         self.app.display()
-        time.sleep(5)
+        time.sleep(15)
         self.check_wifi()
         
     def kill_recording(self):
@@ -443,10 +663,10 @@ class ReMix3D(threading.Thread):
         print("(crop_video) Cropping Video")
         video_names = ["top_left", "top_right", "bottom_left", "bottom_right"]
         crop_commands = [
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:960:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_right.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:0:540" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_left.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:540:960:540" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_right.mp4")}'
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:960:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_right.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:0:702" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:960:702" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_right.mp4")}'
         ]
 
         print("Cropping Video")
@@ -462,7 +682,7 @@ class ReMix3D(threading.Thread):
             frame_dir = os.path.join(self.pic_dir, f"{video_name}_frames")
             os.makedirs(frame_dir, exist_ok=True)
             print("extracting frames")
-            subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps=15" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps={self.framerate}" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
             time.sleep(1)
 
     def reorder_and_combine_frames(self, video_names):
@@ -484,9 +704,15 @@ class ReMix3D(threading.Thread):
                     f.write(f"file '{frame}'\n")
             print("(reorder_and_combine_frames)Making Final Video")
             final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
-            subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)        
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
             # TODO: Create a Low Quality Preview GIF using the MP4
             # Return that, so the user can see what they did
+            self.usb_path = check_usb_drives()
+            if(self.usb_path):
+                # Copy the gif to the USB drive/PIMSLO
+                os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+                shutil.copy2(final_video_path, self.usb_path + "/PIMSLO")
+                print("(create_gif) Copied GIF to USB drive")
         else:
             print("(reorder_and_combine_frames): ERROR, no Frames List Path!")
 
@@ -605,7 +831,7 @@ class ReMix3D(threading.Thread):
         Picture(self.processing_window, image=self.original_pic_path, grid=[0,2], width=600, height=400)
         self.processing_window.update()
         self.processing_window.show()
-        print("(process_picture)Cropping Picture And Extracting Frames")
+        print("(process_picture) Cropping Picture And Extracting Frames")
         step_text.value = "Cropping picture and extrating frames..."
         self.processing_window.update()
         self.processing_window.show()
@@ -617,7 +843,7 @@ class ReMix3D(threading.Thread):
         self.processing_window.update()
         self.processing_window.show()
         self.create_gif()
-        self.green_led_on(0.5)
+        self.green_led_on(0.8)
         # show the newly created GIF on the screen
         step_text.value = "GIF: " + self.gif_path
         Picture(self.processing_window, image=self.gif_path, grid=[0,2], width=600, height=400)
@@ -650,10 +876,10 @@ class ReMix3D(threading.Thread):
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:0" {os.path.join(self.pic_dir, "0001.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:0" {os.path.join(self.pic_dir, "0002.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:0:540" {os.path.join(self.pic_dir, "0003.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:540:960:540" {os.path.join(self.pic_dir, "0004.png")}'
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:0:0" {os.path.join(self.pic_dir, "0001.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:960:0" {os.path.join(self.pic_dir, "0002.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:0:702" {os.path.join(self.pic_dir, "0003.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:960:702" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
         for command in crop_commands:
@@ -664,12 +890,26 @@ class ReMix3D(threading.Thread):
         os.remove(pic_path)
 
     def create_gif(self):
+        # create a file with the following text inside it
+        with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
+            for i in range(1, 5):
+                f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+            for i in range(3, 0, -1):
+                f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+
         # Create a gif from the pictures
         self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r 2 -i {self.pic_dir}/%04d.png -vf "fps=2" -y -c:v gif -loop 5 {self.gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r {self.pic_framerate} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={self.pic_framerate}" -y -c:v gif -loop {self.loop_count} {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
         time.sleep(0.25)
+        
+        self.usb_path = check_usb_drives()
+        if(self.usb_path):
+            # Copy the gif to the USB drive/PIMSLO
+            os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+            shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
+            print("(create_gif) Copied GIF to USB drive")
         
 
 if __name__ == '__main__':
