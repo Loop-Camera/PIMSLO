@@ -72,7 +72,7 @@ def get_battery():
     else:
         return ""
     
-class ReMix3D(threading.Thread):
+class PIMSLO(threading.Thread):
     def __init__(self, resolution=(1920, 1080), framerate=15):
         super().__init__()
         self.debug = True
@@ -94,8 +94,7 @@ class ReMix3D(threading.Thread):
         # cleanup old files
         self.cleanup()
         
-        self.app = App(layout="grid", title="Remix3D",
-                       bg="black", width=800, height=480)
+        self.app = App(title="PIMSLO", bg="black")
 
         # Make application fullscreen and remove the cursor
         self.app.tk.attributes("-fullscreen", True)
@@ -105,34 +104,78 @@ class ReMix3D(threading.Thread):
     def initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
             
-        menu_box = Box(self.app, layout="grid", grid=[0, 0])
-        # Create buttons with width and height to fill their grid cells
-        btn_width = 47  # half of 800, which is the app's width
-        btn_height = 10  # half of 400, which is the approx app's height
+        # menu_box = Box(self.app, layout="grid", grid=[0, 0])
+        # # Create buttons with width and height to fill their grid cells
+        # btn_width = 47  # half of 800, which is the app's width
+        # btn_height = 10  # half of 400, which is the approx app's height
 
-        self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
-        self.picture_btn = PushButton(menu_box, text="Picture", command=self.process_picture, grid=[0, 1], width=btn_width, height=btn_height)
-        self.gallery_btn = PushButton(menu_box, text="Gallery", command=self.gallery_btn_function, grid=[1, 0], width=btn_width, height=btn_height)
-        self.settings_btn = PushButton(menu_box, text="Settings", command=self.settings_btn_function, grid=[1, 1], width=btn_width, height=btn_height)
+        # self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
+        # self.picture_btn = PushButton(menu_box, text="Picture", command=self.process_picture, grid=[0, 1], width=btn_width, height=btn_height)
+        # self.gallery_btn = PushButton(menu_box, text="Gallery", command=self.gallery_btn_function, grid=[1, 0], width=btn_width, height=btn_height)
+        # self.settings_btn = PushButton(menu_box, text="Settings", command=self.settings_btn_function, grid=[1, 1], width=btn_width, height=btn_height)
         
-        self.video_btn.text_color = "white"
-        self.picture_btn.text_color = "white"
-        self.gallery_btn.text_color = "white"
-        self.settings_btn.text_color = "white"
+        # self.video_btn.text_color = "white"
+        # self.picture_btn.text_color = "white"
+        # self.gallery_btn.text_color = "white"
+        # self.settings_btn.text_color = "white"
 
-        # Make each button stretch to fill its grid cell
-        self.video_btn.tk.grid(sticky='nesw')
-        self.picture_btn.tk.grid(sticky='nesw')
-        self.gallery_btn.tk.grid(sticky='nesw')
-        self.settings_btn.tk.grid(sticky='nesw')
+        # # Make each button stretch to fill its grid cell
+        # self.video_btn.tk.grid(sticky='nesw')
+        # self.picture_btn.tk.grid(sticky='nesw')
+        # self.gallery_btn.tk.grid(sticky='nesw')
+        # self.settings_btn.tk.grid(sticky='nesw')
 
-        # Configure the grid weights to make the grid cells stretch to fill the entire Box
-        menu_box.tk.grid_rowconfigure(0, weight=1)
-        menu_box.tk.grid_rowconfigure(1, weight=1)
-        menu_box.tk.grid_columnconfigure(0, weight=1)
-        menu_box.tk.grid_columnconfigure(1, weight=1)
-        self.battery = Text(self.app, color="white", grid=[
-                0, 2], text="\n"+ get_battery(), size=18)
+        # # Configure the grid weights to make the grid cells stretch to fill the entire Box
+        # menu_box.tk.grid_rowconfigure(0, weight=1)
+        # menu_box.tk.grid_rowconfigure(1, weight=1)
+        # menu_box.tk.grid_columnconfigure(0, weight=1)
+        # menu_box.tk.grid_columnconfigure(1, weight=1)
+        # self.battery = Text(self.app, color="white", grid=[
+        #         0, 2], text="\n"+ get_battery(), size=18)
+        # Spacer at the top
+        top_spacer = Box(self.app, align="top", height=20)
+
+        # Create the top menu bar
+        top_menu = Box(self.app, align="top", layout="grid")
+
+        photo_button = PushButton(top_menu, text="Photo", grid=[1, 1], width=10, height=2)
+        photo_button.text_color = "white"
+        video_button = PushButton(top_menu, text="Video", grid=[2, 1], width=10, height=2)
+        video_button.text_color = "white"
+        self.analog_gain_button = PushButton(top_menu, text="Analog Gain: XX", grid=[3, 1], width=15, height=2)
+        self.analog_gain_button.text_color = "white"
+        self.exposure_time_button = PushButton(top_menu, text="Exposure Time: XX", grid=[4, 1], width=15, height=2)
+        self.exposure_time_button.text_color = "white"
+        self.frame_rate_button = PushButton(top_menu, text="Frame Rate: XX", grid=[5, 1], width=12, height=2)
+        self.frame_rate_button.text_color = "white"
+        self.battery = PushButton(top_menu, color="white", text=get_battery(), grid=[6, 1], width=10, height=2)
+        self.battery.text_color = "white"
+
+        # Create the main camera preview area
+        preview_area = Box(self.app, layout="grid", align="top")
+
+        # Dummy camera feeds
+        cam1 = Box(preview_area, layout="auto", grid=[1, 1], border=True)
+        cam2 = Box(preview_area, layout="auto", grid=[2, 1], border=True)
+        cam3 = Box(preview_area, layout="auto", grid=[1, 2], border=True)
+        cam4 = Box(preview_area, layout="auto", grid=[2, 2], border=True)
+
+        # Spacer at the right side
+        right_spacer = Box(self.app, align="right", width=20)
+
+        # Side buttons (Color, Blank, Random, Gallery, Settings)
+        side_buttons = Box(self.app, align="right", layout="grid")
+
+        color_button = PushButton(side_buttons, text="Color", grid=[0, 0], width=10, height=2)
+        color_button.text_color = "white"
+        blank_button = PushButton(side_buttons, text="", grid=[0, 1], width=10, height=2)
+        blank_button.text_color = "white"
+        random_button = PushButton(side_buttons, text="Random", grid=[0, 2], width=10, height=2)
+        random_button.text_color = "white"
+        gallery_button = PushButton(side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[0, 3], width=10, height=5)
+        gallery_button.text_color = "white"
+        settings_button = PushButton(side_buttons, text="Settings", command=self.settings_btn_function, grid=[0, 4], width=10, height=2)
+        settings_button.text_color = "white"
 
     def delete_all_files(self):
         rm_command = "rm -rf " + self.video_final_dir + "/*"
@@ -220,6 +263,7 @@ class ReMix3D(threading.Thread):
                 self.preview_placeholder.show()
 
     def gallery_btn_function(self):
+        self.interrupt = True
         # Step 1: Create the gallery window
         if hasattr(self, 'gallery_window'):
             self.gallery_window.show()
@@ -278,8 +322,10 @@ class ReMix3D(threading.Thread):
             btn.text_color = "white"
         # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
         self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
+        self.interrupt = False
         
     def settings_btn_function(self):
+        self.interrupt = True
         if hasattr(self, 'settings_window'):
             self.settings_window.show()
         else:
@@ -338,6 +384,7 @@ class ReMix3D(threading.Thread):
         # Set text colors for buttons
         for btn in [rclone_btn, usb_btn, self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn]:
             btn.text_color = "white"
+        self.interrupt = False
 
     # This can be outside of the main function
     def decrease_framerate(self):
@@ -376,6 +423,7 @@ class ReMix3D(threading.Thread):
         self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
     
     def sync_usb(self):
+        self.interrupt = True
         try:
             self.usb_window.show()
         except AttributeError:
@@ -419,7 +467,8 @@ class ReMix3D(threading.Thread):
             time.sleep(2)
             usb_text.hide()
             self.usb_window.hide()
-            return
+
+        self.interrupt = False
         
     def sync_rclone(self):
         self.interrupt = True
@@ -464,6 +513,7 @@ class ReMix3D(threading.Thread):
             update_error_text.hide()
             update_error_text2.hide()
             update_error_text3.hide()
+            self.interrupt = False
             return
 
         time.sleep(1)
@@ -508,6 +558,7 @@ class ReMix3D(threading.Thread):
             update_error_text.hide()
             update_error_text2.hide()
             update_error_text3.hide()
+            self.interrupt = False
             return
 
         update_text2 = Text(self.upload_window, color="green", grid=[
@@ -523,13 +574,14 @@ class ReMix3D(threading.Thread):
         update_text3.hide()
         print("Hiding Upload Window")
         self.upload_window.hide()
+        self.interrupt = False
         return
         
 
     def update_battery_text(self):
         time.sleep(5)
         while True:
-            self.battery.value = "\n" + get_battery()
+            self.battery.value = get_battery()
             time.sleep(5)
 
     def check_wifi(self):
@@ -562,6 +614,81 @@ class ReMix3D(threading.Thread):
         self.app.display()
         time.sleep(15)
         self.check_wifi()
+        while(1):
+            self.setup_directories()
+            time.sleep(0.25)
+            # Run libcamera-still command
+            self.pic_path = os.path.join(self.pic_dir, "captured.png")
+            print("(process_picture)", self.pic_path)
+            command = [
+                "libcamera-still",
+                "-o", self.pic_path,
+                "--vflip", "--width", str(self.resolution[0]) ,"--height", str(self.resolution[1]),
+                "--qt-preview",
+                "-t", "0",
+                "--autofocus-speed", 'fast',
+                '--autofocus-mode', 'continuous', 
+                "-k"
+            ]
+            self.red_led_on()
+        
+            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            print(f"Running command: {' '.join(command)}")
+            time.sleep(3)
+            
+            # Command to get the window ID
+            get_window_id_command = ['xdotool', 'search', '--name', '#']
+
+            # Execute the command and capture the output
+            process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            window_id, error = process.communicate()
+
+            # Strip whitespace to get the clean window ID
+            window_id = window_id.strip()
+
+            # Check if window ID was found
+            if window_id and self.interrupt == False:
+                # Move the window
+                subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
+
+                # Activate the window
+                subprocess.Popen(['xdotool', 'windowactivate', window_id])
+            else:
+                print("Window ID not found")
+            
+            print("Waiting for rotary encoder...")
+            time.sleep(2)
+            previous_value = abs(int(self.encoder.position))
+            while(self.rotary_encoder_full_revolution(previous_value) == False):
+                # Check if window ID was found
+                if window_id:
+                    # Move the window
+                    subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
+
+                    # Activate the window
+                    subprocess.Popen(['xdotool', 'windowactivate', window_id])
+                else:
+                    print("Window ID not found")
+            
+            print("Rotary encoder triggered. Sending input to subprocess...")
+            try:
+                stdout, stderr = process.communicate(input=b'\n', timeout=5)
+                if stdout:
+                    print(f"STDOUT: {stdout}")
+                if stderr:
+                    print(f"STDERR: {stderr}")
+            except subprocess.TimeoutExpired:
+                print("(process_picture)Timed out!")
+            if process.poll() is None:
+                print("Killing and terminating the process.")
+                process.kill()
+                process.terminate()
+            else:
+                print("Process already terminated.")
+                subprocess.Popen(['pkill', 'libcamera-still']).wait()
+            self.process_picture()
+            time.sleep(2)
+                
         
     def kill_recording(self):
         print("Killing Recording...")
@@ -724,6 +851,7 @@ class ReMix3D(threading.Thread):
         return not self.rotary_encoder_button.value
 
     def process_video(self):
+        self.interrupt = True
         self.setup_directories()
         time.sleep(0.5)
         self.recorder_thread = threading.Thread(target=self.record_video)
@@ -775,56 +903,17 @@ class ReMix3D(threading.Thread):
         self.led_off()
         self.processing_window.destroy()
         print("(process_video)Cleanup and return to main menu")
+        self.interrupt = False
         
     def process_picture(self):
-        self.setup_directories()
-        time.sleep(0.25)
-        # Run libcamera-still command
-        pic_path = os.path.join(self.pic_dir, "captured.png")
-        print("(process_picture)", pic_path)
-        command = [
-            "libcamera-still",
-            "-o", pic_path,
-            "--vflip", "--width", str(self.resolution[0]) ,"--height", str(self.resolution[1]),
-            "--qt-preview",
-            "-t", "0",
-            "--autofocus-speed", 'fast',
-            '--autofocus-mode', 'continuous', 
-            "-k"
-        ]
-        self.red_led_on()
-    
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        print(f"Running command: {' '.join(command)}")
-        time.sleep(3)
-        subprocess.Popen(['xdotool', 'key', 'alt+F11'])
-        
-        print("Waiting for rotary encoder...")
-        
-        if self.rotary_encoder_full_revolution():
-            print("Rotary encoder triggered. Sending input to subprocess...")
-            try:
-                stdout, stderr = process.communicate(input=b'\n', timeout=5)
-                if stdout:
-                    print(f"STDOUT: {stdout}")
-                if stderr:
-                    print(f"STDERR: {stderr}")
-            except subprocess.TimeoutExpired:
-                print("(process_picture)Timed out!")
-            if process.poll() is None:
-                print("Killing and terminating the process.")
-                process.kill()
-                process.terminate()
-            else:
-                print("Process already terminated.")
-                subprocess.Popen(['pkill', 'libcamera-still']).wait()
-        self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
+        self.interrupt = True        
+        self.processing_window = Window(self.app, bg="black", layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
         self.green_led_on(0.1)
         # copy the original picture to the self.originals_dir
-        self.original_pic_path = shutil.copy2(pic_path, self.originals_dir)
+        self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
         print("(crop_picture) Copied original picture to originals directory")
         # show the original picture for 3 seconds
         step_text.value = "ORIG: " + self.original_pic_path
@@ -836,7 +925,7 @@ class ReMix3D(threading.Thread):
         self.processing_window.update()
         self.processing_window.show()
         # Crop the picture
-        self.crop_picture(pic_path)
+        self.crop_picture(self.pic_path)
         self.green_led_on(0.3)
         print("(process_picture) Creating GIF")
         step_text.value = "Creating GIF..."
@@ -862,16 +951,16 @@ class ReMix3D(threading.Thread):
         self.led_off()
         self.processing_window.destroy()
         print("(process_picture)Cleanup and return to main menu")
+        self.interrupt = False
         
-    def rotary_encoder_full_revolution(self):
-        time.sleep(2)
-        previous_value = abs(int(self.encoder.position))
-        while True:
-            time.sleep(0.5)
-            current_value = abs(int(self.encoder.position))
-            print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
-            if (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
-                return True  
+    def rotary_encoder_full_revolution(self, previous_value):
+        time.sleep(0.5)
+        current_value = abs(int(self.encoder.position))
+        print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
+        if (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
+            return True
+        else:
+            return False
     
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
@@ -914,12 +1003,12 @@ class ReMix3D(threading.Thread):
 
 if __name__ == '__main__':
     try:
-        print("Running ReMix3D Application")
+        print("Running PIMSLO Application")
         # Close any lingering instance of libcamera-vid
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
-        remix_3D = ReMix3D()
+        remix_3D = PIMSLO()
         remix_3D.run()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
