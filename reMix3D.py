@@ -13,9 +13,12 @@ import socket
 import urllib.request
 import datetime
 from subprocess import Popen
+import multiprocessing
 import psutil
 
 global BATTERY
+
+interrupt_lock = threading.Lock()
 
 def is_usb_drive(partition):
     try:
@@ -86,6 +89,7 @@ class PIMSLO(threading.Thread):
         self.video_final_dir = "/home/pi/Videos/final"
         self.drive_location = "/home/pi/drive/Garage_Videos/"
         self.usb_option = None
+        self.interrupt = False
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -103,35 +107,8 @@ class PIMSLO(threading.Thread):
 
     def initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
-            
-        # menu_box = Box(self.app, layout="grid", grid=[0, 0])
-        # # Create buttons with width and height to fill their grid cells
-        # btn_width = 47  # half of 800, which is the app's width
-        # btn_height = 10  # half of 400, which is the approx app's height
 
         # self.video_btn = PushButton(menu_box, text="Video", command=self.process_video, grid=[0, 0], width=btn_width, height=btn_height)
-        # self.picture_btn = PushButton(menu_box, text="Picture", command=self.process_picture, grid=[0, 1], width=btn_width, height=btn_height)
-        # self.gallery_btn = PushButton(menu_box, text="Gallery", command=self.gallery_btn_function, grid=[1, 0], width=btn_width, height=btn_height)
-        # self.settings_btn = PushButton(menu_box, text="Settings", command=self.settings_btn_function, grid=[1, 1], width=btn_width, height=btn_height)
-        
-        # self.video_btn.text_color = "white"
-        # self.picture_btn.text_color = "white"
-        # self.gallery_btn.text_color = "white"
-        # self.settings_btn.text_color = "white"
-
-        # # Make each button stretch to fill its grid cell
-        # self.video_btn.tk.grid(sticky='nesw')
-        # self.picture_btn.tk.grid(sticky='nesw')
-        # self.gallery_btn.tk.grid(sticky='nesw')
-        # self.settings_btn.tk.grid(sticky='nesw')
-
-        # # Configure the grid weights to make the grid cells stretch to fill the entire Box
-        # menu_box.tk.grid_rowconfigure(0, weight=1)
-        # menu_box.tk.grid_rowconfigure(1, weight=1)
-        # menu_box.tk.grid_columnconfigure(0, weight=1)
-        # menu_box.tk.grid_columnconfigure(1, weight=1)
-        # self.battery = Text(self.app, color="white", grid=[
-        #         0, 2], text="\n"+ get_battery(), size=18)
         # Spacer at the top
         top_spacer = Box(self.app, align="top", height=20)
 
@@ -146,9 +123,9 @@ class PIMSLO(threading.Thread):
         self.analog_gain_button.text_color = "white"
         self.exposure_time_button = PushButton(top_menu, text="Exposure Time: XX", grid=[4, 1], width=15, height=2)
         self.exposure_time_button.text_color = "white"
-        self.frame_rate_button = PushButton(top_menu, text="Frame Rate: XX", grid=[5, 1], width=12, height=2)
+        self.frame_rate_button = PushButton(top_menu, text="Framerate: "+ str(self.framerate), grid=[5, 1], width=12, height=2)
         self.frame_rate_button.text_color = "white"
-        self.battery = PushButton(top_menu, color="white", text=get_battery(), grid=[6, 1], width=10, height=2)
+        self.battery = PushButton(top_menu, text=get_battery(), grid=[6, 1], width=12, height=2)
         self.battery.text_color = "white"
 
         # Create the main camera preview area
@@ -227,10 +204,12 @@ class PIMSLO(threading.Thread):
     def close_gallery(self):
         # Destroy the gallery window
         self.gallery_window.hide()
+        self.interrupt = False
     
     def close_settings(self):
         # Destroy the settings window
         self.settings_window.hide()
+        self.interrupt = False
     
     def show_preview(self, file_name):
         base_name = os.path.splitext(file_name)[0]
@@ -262,70 +241,10 @@ class PIMSLO(threading.Thread):
                 self.preview_placeholder.value = "Preview unavailable"
                 self.preview_placeholder.show()
 
-    def gallery_btn_function(self):
-        self.interrupt = True
-        # Step 1: Create the gallery window
-        if hasattr(self, 'gallery_window'):
-            self.gallery_window.show()
-        else:
-            self.gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
-            self.gallery_window.tk.attributes("-fullscreen", True)
-        
-        # Step 2: Display the loading message
-        loading_box = Box(self.gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
-        loading_text = Text(loading_box, grid=[0,0], text="...Loading Gallery...", color="white", size=26)
-        loading_text.text_color = "white"
-        
-        # List only .mp4 and .gif files in the directory
-        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
-
-        for file in self.files:
-            if file.endswith(".mp4"):
-                video_path = os.path.join(self.video_final_dir, file)
-                preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
-                
-                # Only generate if preview doesn't exist
-                if not os.path.exists(preview_path):
-                    cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-                    duration = float(subprocess.check_output(cmd_duration).decode('utf-8').strip())
-                    
-                    # Calculate midpoint
-                    midpoint = duration / 2
-                    print("Midpoint", midpoint)
-                    subprocess.run(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path], check=True)
-
-        # Step 3: Hide the loading message after previews are generated
-        loading_text.hide()
-            
-        # Create a ListBox in Column 0, Row 0
-        self.file_listbox = ListBox(self.gallery_window, items=self.files, grid=[0,0], width=400, height=300, command=self.show_preview)
-        self.file_listbox.text_color = "white"
-        
-        # Set the value of file_listbox to the first file
-        if self.file_listbox.items:  # Check if there are any items in the list
-            self.file_listbox.value = self.file_listbox.items[0]
-            self.current_file_index = 0  # Set the current file index to the first file
-            self.show_preview(self.file_listbox.value)  # Display the preview for the first file
-        
-        # Navigation buttons in a Box at Row 2
-        button_box = Box(self.gallery_window, layout="grid", grid=[0,2,2,1], width="fill", height="fill")  # colspan set to 2
-        prev_btn = PushButton(button_box, text="Previous", grid=[0,0], width=18, height=3, command=self.previous_file)
-        next_btn = PushButton(button_box, text="Next", grid=[1,0], width=18, height=3,command=self.next_file)
-        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], width=18, height=3,command=self.delete_file)
-        delete_all_btn = PushButton(button_box, text="Delete All", grid=[3,0], width=18, height=3, command=self.delete_all_files)
-        
-        # Home button in Row 3
-        home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3,2,1], width=8, height=4, align="bottom", command=self.close_gallery)  # colspan set to 2
-        
-        # Set text colors for buttons
-        for btn in [prev_btn, next_btn, delete_btn, home_btn, delete_all_btn]:
-            btn.text_color = "white"
-        # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
-        self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
-        self.interrupt = False
         
     def settings_btn_function(self):
-        self.interrupt = True
+        with interrupt_lock:
+            self.interrupt = True
         if hasattr(self, 'settings_window'):
             self.settings_window.show()
         else:
@@ -380,11 +299,11 @@ class PIMSLO(threading.Thread):
 
         # Home button in Row 8
         home_btn = PushButton(wrapper_box, text="Home", grid=[0,10], width="fill", align="bottom", command=self.close_settings)
+        restart_btn = PushButton(wrapper_box, text="Restart", grid=[1,10], width="fill", align="bottom", command=self.restart_app)
         
         # Set text colors for buttons
-        for btn in [rclone_btn, usb_btn, self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn]:
+        for btn in [rclone_btn, usb_btn, self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn, restart_btn]:
             btn.text_color = "white"
-        self.interrupt = False
 
     # This can be outside of the main function
     def decrease_framerate(self):
@@ -404,7 +323,6 @@ class PIMSLO(threading.Thread):
     def increase_loop_count(self):
         self.loop_count += 1
         self.loop_count_label.value = str(self.loop_count) 
-        
 
     def usb_settings(self):
         self._usb_option = self.usb_options.value
@@ -423,7 +341,8 @@ class PIMSLO(threading.Thread):
         self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
     
     def sync_usb(self):
-        self.interrupt = True
+        with interrupt_lock:
+            self.interrupt = True
         try:
             self.usb_window.show()
         except AttributeError:
@@ -471,7 +390,8 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def sync_rclone(self):
-        self.interrupt = True
+        with interrupt_lock:
+            self.interrupt = True
         print("(upload_images) Sync Images Button Pressed")
         try:
             self.upload_window.show()
@@ -581,7 +501,7 @@ class PIMSLO(threading.Thread):
     def update_battery_text(self):
         time.sleep(5)
         while True:
-            self.battery.value = get_battery()
+            self.battery.text = get_battery()
             time.sleep(5)
 
     def check_wifi(self):
@@ -607,14 +527,8 @@ class PIMSLO(threading.Thread):
             self.wifi_error = True
             print("Wifi Issues, Reset WIFI with Access Point")
 
-    def run(self):
-        self.initialize_main_menu()
-        self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
-        self.battery_thread.start()
-        self.app.display()
-        time.sleep(15)
-        self.check_wifi()
-        while(1):
+    def pic_preview(self):
+        while(True):
             self.setup_directories()
             time.sleep(0.25)
             # Run libcamera-still command
@@ -634,23 +548,24 @@ class PIMSLO(threading.Thread):
         
             process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             print(f"Running command: {' '.join(command)}")
-            time.sleep(3)
+            time.sleep(4)
             
             # Command to get the window ID
             get_window_id_command = ['xdotool', 'search', '--name', '#']
 
             # Execute the command and capture the output
-            process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            window_id, error = process.communicate()
+            window_process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            window_id, error = window_process.communicate()
 
             # Strip whitespace to get the clean window ID
             window_id = window_id.strip()
 
             # Check if window ID was found
-            if window_id and self.interrupt == False:
+            with interrupt_lock:
+                    interrupted = self.interrupt
+            if window_id and not interrupted:
                 # Move the window
                 subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
-
                 # Activate the window
                 subprocess.Popen(['xdotool', 'windowactivate', window_id])
             else:
@@ -661,15 +576,15 @@ class PIMSLO(threading.Thread):
             previous_value = abs(int(self.encoder.position))
             while(self.rotary_encoder_full_revolution(previous_value) == False):
                 # Check if window ID was found
-                if window_id:
+                with interrupt_lock:
+                    interrupted = self.interrupt
+                if window_id and not interrupted:
                     # Move the window
                     subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
-
                     # Activate the window
                     subprocess.Popen(['xdotool', 'windowactivate', window_id])
                 else:
-                    print("Window ID not found")
-            
+                    pass
             print("Rotary encoder triggered. Sending input to subprocess...")
             try:
                 stdout, stderr = process.communicate(input=b'\n', timeout=5)
@@ -688,8 +603,78 @@ class PIMSLO(threading.Thread):
                 subprocess.Popen(['pkill', 'libcamera-still']).wait()
             self.process_picture()
             time.sleep(2)
-                
+            
+            
+    def gallery_btn_function(self):
+        with interrupt_lock:
+            self.interrupt = True
+        # Step 1: Create the gallery window
+        if hasattr(self, 'gallery_window'):
+            self.gallery_window.show()
+        else:
+            self.gallery_window = Window(self.app, title="Gallery", layout="grid", width=800, bg="black", height=480)
+            self.gallery_window.tk.attributes("-fullscreen", True)
         
+        # Step 2: Display the loading message
+        loading_box = Box(self.gallery_window, layout="grid", width="fill", grid=[0,0], align="left")
+        loading_text = Text(loading_box, grid=[0,0], text="...Loading Gallery...", color="white", size=26)
+        loading_text.text_color = "white"
+        
+        # List only .mp4 and .gif files in the directory
+        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
+
+        for file in self.files:
+            if file.endswith(".mp4"):
+                video_path = os.path.join(self.video_final_dir, file)
+                preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
+                
+                # Only generate if preview doesn't exist
+                if not os.path.exists(preview_path):
+                    cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                    duration = float(subprocess.check_output(cmd_duration).decode('utf-8').strip())
+                    
+                    # Calculate midpoint
+                    midpoint = duration / 2
+                    print("Midpoint", midpoint)
+                    subprocess.run(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path], check=True)
+
+        # Step 3: Hide the loading message after previews are generated
+        loading_text.hide()
+            
+        # Create a ListBox in Column 0, Row 0
+        self.file_listbox = ListBox(self.gallery_window, items=self.files, grid=[0,0], width=400, height=300, command=self.show_preview)
+        self.file_listbox.text_color = "white"
+        
+        # Set the value of file_listbox to the first file
+        if self.file_listbox.items:  # Check if there are any items in the list
+            self.file_listbox.value = self.file_listbox.items[0]
+            self.current_file_index = 0  # Set the current file index to the first file
+            self.show_preview(self.file_listbox.value)  # Display the preview for the first file
+        
+        # Navigation buttons in a Box at Row 2
+        button_box = Box(self.gallery_window, layout="grid", grid=[0,2,2,1], width="fill", height="fill")  # colspan set to 2
+        prev_btn = PushButton(button_box, text="Previous", grid=[0,0], width=18, height=3, command=self.previous_file)
+        next_btn = PushButton(button_box, text="Next", grid=[1,0], width=18, height=3,command=self.next_file)
+        delete_btn = PushButton(button_box, text="Delete", grid=[2,0], width=18, height=3,command=self.delete_file)
+        delete_all_btn = PushButton(button_box, text="Delete All", grid=[3,0], width=18, height=3, command=self.delete_all_files)
+        
+        # Home button in Row 3
+        home_btn = PushButton(self.gallery_window, text="Home", grid=[0,3,2,1], width=8, height=4, align="bottom", command=self.close_gallery)  # colspan set to 2
+        
+        # Set text colors for buttons
+        for btn in [prev_btn, next_btn, delete_btn, home_btn, delete_all_btn]:
+            btn.text_color = "white"
+        # Placeholder for Preview Window in Column 1, Row 0 (will be filled by show_preview function)
+        self.preview_placeholder = Text(self.gallery_window, text="", grid=[1, 0])
+        
+    def run(self):
+        self.initialize_main_menu()
+        self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
+        self.battery_thread.start()
+        self.preview_picture_thread = threading.Thread(target=self.pic_preview, daemon=True)
+        self.preview_picture_thread.start()
+        self.app.display()
+                
     def kill_recording(self):
         print("Killing Recording...")
         if self.video_process:
@@ -843,6 +828,15 @@ class PIMSLO(threading.Thread):
         else:
             print("(reorder_and_combine_frames): ERROR, no Frames List Path!")
 
+    def restart_app(self):
+        # Close any lingering instance of libcamera-vid/still
+        subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+        subprocess.Popen(['pkill', 'libcamera-still']).wait()
+        # Close any lingering instance of ffmpeg
+        subprocess.Popen(['pkill', 'ffmpeg']).wait()
+        print("Closed libcamera-vid, ffmpeg, and exiting...")
+        sys.exit(0)
+        
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
@@ -851,7 +845,8 @@ class PIMSLO(threading.Thread):
         return not self.rotary_encoder_button.value
 
     def process_video(self):
-        self.interrupt = True
+        with interrupt_lock:
+            self.interrupt = True
         self.setup_directories()
         time.sleep(0.5)
         self.recorder_thread = threading.Thread(target=self.record_video)
@@ -906,7 +901,8 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def process_picture(self):
-        self.interrupt = True        
+        with interrupt_lock:
+            self.interrupt = True
         self.processing_window = Window(self.app, bg="black", layout="grid", title="Processing")
         self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
@@ -954,9 +950,9 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def rotary_encoder_full_revolution(self, previous_value):
-        time.sleep(0.5)
+        time.sleep(0.75)
         current_value = abs(int(self.encoder.position))
-        print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
+        # print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
         if (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
             return True
         else:
@@ -1004,17 +1000,19 @@ class PIMSLO(threading.Thread):
 if __name__ == '__main__':
     try:
         print("Running PIMSLO Application")
-        # Close any lingering instance of libcamera-vid
+        # Close any lingering instance of libcamera-vid/still
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+        subprocess.Popen(['pkill', 'libcamera-still']).wait()
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
         remix_3D = PIMSLO()
         remix_3D.run()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
-        # Close any lingering instance of libcamera-vid
+        # Close any lingering instance of libcamera-vid/still
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+        subprocess.Popen(['pkill', 'libcamera-still']).wait()
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
-        print("Closed libcamera-vid, ffmpeg, and exiting...")
+        print("Closed libcamera-vid/still, ffmpeg, and exiting...")
         sys.exit(0)
