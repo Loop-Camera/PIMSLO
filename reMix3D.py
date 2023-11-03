@@ -7,18 +7,36 @@ import shutil
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup
+from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities
 from os import popen, path
 import socket
 import urllib.request
 import datetime
 from subprocess import Popen
-import multiprocessing
 import psutil
+import libcamera
+from picamera2 import Picamera2, Preview
+from picamera2.controls import Controls
+import board
+import busio
+import adafruit_ads1x15.ads1115 as ADS
+from adafruit_ads1x15.analog_in import AnalogIn
 
 global BATTERY
 
 interrupt_lock = threading.Lock()
+
+
+def extract_timestamp(filename):
+    # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
+    timestamp_str = filename.split('.')[0]  # Remove the extension
+    # Convert the timestamp string into a datetime object
+    return datetime.datetime.strptime(timestamp_str, '%Y%m%d_%H%M%S')
+
+def get_window_id(get_window_id_command):
+    window_process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    window_id, error = window_process.communicate()
+    return window_id.strip()
 
 def is_usb_drive(partition):
     try:
@@ -57,7 +75,29 @@ def get_charging():
             CHARGING = False
     else:
         CHARGING = False
-        
+
+def convert_brightness(value):
+    if value < 0.2:
+        return -1.0
+    elif value > 3.1:
+        return 1.0
+    else:
+        # Scale the value to be between -1 and 1
+        scaled_value = (value / 3.1) * 2 - 1
+        # Round to 1 decimal place
+        rounded_value = round(scaled_value, 1)
+        # Adjust to the nearest even tenth
+        adjusted_value = round(rounded_value * 5) / 5
+        return adjusted_value
+
+def convert_exposure(value):
+    if value < 0.2:
+        return 0
+    elif value > 3.1:
+        return 100
+    else:
+        return int((value / 3.1) * 100)
+    
 def get_battery():
     global BATTERY
     output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
@@ -78,6 +118,7 @@ def get_battery():
 class PIMSLO(threading.Thread):
     def __init__(self, resolution=(1920, 1080), framerate=15):
         super().__init__()
+        time.sleep(2)
         self.debug = True
         self.resolution = resolution
         self.framerate = framerate
@@ -90,6 +131,8 @@ class PIMSLO(threading.Thread):
         self.drive_location = "/home/pi/drive/Garage_Videos/"
         self.usb_option = None
         self.interrupt = False
+        self.brightness_ctrl_state = False
+        self.analog_ctrl_state = False
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -98,13 +141,43 @@ class PIMSLO(threading.Thread):
         # cleanup old files
         self.cleanup()
         
-        self.app = App(title="PIMSLO", bg="black")
-
+        self.app = App(title="PIMSLO", bg="black", width=1280, height=960)
         # Make application fullscreen and remove the cursor
         self.app.tk.attributes("-fullscreen", True)
         self.app.tk.config(cursor="none")
+
+        # Create the I2C bus
+        self.i2c = busio.I2C(board.SCL, board.SDA)
+
+        # Create the ADC object using the I2C bus
+        self.ads = ADS.ADS1115(self.i2c)
+
+        # Create single-ended input on channel 0 and 1
+        self.chan0 = AnalogIn(self.ads, ADS.P0)
+        self.chan1 = AnalogIn(self.ads, ADS.P1)
         print("Setup Complete")
 
+    def brightness_ctrl(self):
+        with interrupt_lock:
+            self.interrupt = True
+        if self.brightness_ctrl_state == False:
+            self.brightness_ctrl_state = True
+        else:
+            self.brightness_ctrl_state = False
+            self.brightness_button.text = "Brightness:OFF"
+        self.interrupt = False
+
+    def analog_ctrl(self):
+        with interrupt_lock:
+            self.interrupt = True
+            
+        if self.analog_ctrl_state == False:
+            self.analog_ctrl_state = True
+        else:
+            self.analog_ctrl_state = False
+            self.analog_gain_button.text="Analog Gain:OFF"
+        
+        self.interrupt = False
     def initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
 
@@ -117,15 +190,17 @@ class PIMSLO(threading.Thread):
 
         photo_button = PushButton(top_menu, text="Photo", grid=[1, 1], width=10, height=2)
         photo_button.text_color = "white"
-        video_button = PushButton(top_menu, text="Video", grid=[2, 1], width=10, height=2)
+        video_button = PushButton(top_menu, text="", grid=[2, 1], width=10, height=2)
         video_button.text_color = "white"
-        self.analog_gain_button = PushButton(top_menu, text="Analog Gain: XX", grid=[3, 1], width=15, height=2)
+        self.analog_gain_button = PushButton(top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
         self.analog_gain_button.text_color = "white"
-        self.exposure_time_button = PushButton(top_menu, text="Exposure Time: XX", grid=[4, 1], width=15, height=2)
-        self.exposure_time_button.text_color = "white"
-        self.frame_rate_button = PushButton(top_menu, text="Framerate: "+ str(self.framerate), grid=[5, 1], width=12, height=2)
+        self.brightness_button = PushButton(top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
+        self.brightness_button.text_color = "white"
+        # self.frame_rate_button = PushButton(top_menu, text="Framerate: "+ str(self.framerate), grid=[5, 1], width=12, height=2)
+        self.frame_rate_button = PushButton(
+            top_menu, text="", grid=[5, 1], width=12, height=2)
         self.frame_rate_button.text_color = "white"
-        self.battery = PushButton(top_menu, text=get_battery(), grid=[6, 1], width=12, height=2)
+        self.battery = PushButton(top_menu, text=get_battery(), grid=[6, 1], width=13, height=2)
         self.battery.text_color = "white"
 
         # Create the main camera preview area
@@ -147,10 +222,10 @@ class PIMSLO(threading.Thread):
         color_button.text_color = "white"
         blank_button = PushButton(side_buttons, text="", grid=[0, 1], width=10, height=2)
         blank_button.text_color = "white"
-        random_button = PushButton(side_buttons, text="Random", grid=[0, 2], width=10, height=2)
-        random_button.text_color = "white"
-        gallery_button = PushButton(side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[0, 3], width=10, height=5)
+        gallery_button = PushButton(side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[0, 2], width=10, height=6)
         gallery_button.text_color = "white"
+        random_button = PushButton(side_buttons, text="", grid=[0, 3], width=10, height=2)
+        random_button.text_color = "white"
         settings_button = PushButton(side_buttons, text="Settings", command=self.settings_btn_function, grid=[0, 4], width=10, height=2)
         settings_button.text_color = "white"
 
@@ -176,18 +251,59 @@ class PIMSLO(threading.Thread):
 
     def next_file(self):
         # Navigate to the next file in the list
-        if self.current_file_index < len(self.file_listbox.items) - 1:
-            self.current_file_index += 1
-            self.file_listbox.value = self.file_listbox.items[self.current_file_index]
-            self.show_preview(self.file_listbox.value)
+        if len(self.file_listbox.items) != 0:
+            if self.current_file_index < len(self.file_listbox.items) - 1:
+                self.current_file_index += 1
+                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
+                    print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
+                    self.next_file()
+                else:
+                    self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+                    self.scroll_listbox_to_current_index()
+                    self.show_preview(self.file_listbox.value)
+            else:
+                self.current_file_index = 0
+                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
+                    print("(next_file)Skipping Empty File",
+                          self.file_listbox.items[self.current_file_index])
+                    self.next_file()
+                else:
+                    self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+                    self.scroll_listbox_to_current_index()
+                    self.show_preview(self.file_listbox.value)
 
     def previous_file(self):
         # Navigate to the previous file in the list
-        if self.current_file_index > 0:
-            self.current_file_index -= 1
-            self.file_listbox.value = self.file_listbox.items[self.current_file_index]
-            self.show_preview(self.file_listbox.value)
+        if len(self.file_listbox.items) != 0:
+            if self.current_file_index > 0:
+                self.current_file_index -= 1
+                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
+                    print("(previous_file)Skipping Empty File",
+                          self.file_listbox.items[self.current_file_index])
+                    self.previous_file()
+                self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+                self.scroll_listbox_to_current_index()
+                self.show_preview(self.file_listbox.value)
+            else:
+                self.current_file_index = len(self.file_listbox.items) - 1
+                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
+                    print("(previous_file)Skipping  Empty File",
+                          self.file_listbox.items[self.current_file_index])
+                    self.previous_file()
+                self.file_listbox.value = self.file_listbox.items[self.current_file_index]
+                self.scroll_listbox_to_current_index()
+                self.show_preview(self.file_listbox.value)
 
+
+    def scroll_listbox_to_current_index(self):
+        if hasattr(self, 'file_listbox') and self.file_listbox.items:
+            # Calculate the position to scroll to
+            position = self.current_file_index / len(self.file_listbox.items)
+            # Scroll the ListBox to the calculated position
+            listbox_widget = self.file_listbox._listbox.tk
+            # Scroll the ListBox to the calculated position
+            listbox_widget.yview_moveto(position)
+            
     def play_video(self, file_name):
         # Extract the file extension from the file_name
         _, file_extension = os.path.splitext(file_name)
@@ -225,21 +341,36 @@ class PIMSLO(threading.Thread):
             preview_path = gif_preview
         elif os.path.exists(png_preview):
             preview_path = png_preview
+        elif(os.path.getsize(self.video_final_dir + "/" + file_name ) == 0):
+            print("(show_preview)ERROR: File is Empty")
+            preview_path = None
         else:
             preview_path = None
 
         if preview_path:
-            # Display the new preview image
-            self.preview_picture = PushButton(self.gallery_window, image=preview_path, width=400, height=300, grid=[1, 0], command=lambda: self.play_video(file_name))
-            if hasattr(self, 'preview_placeholder'):
-                self.preview_placeholder.hide()  # Hide placeholder text when showing image
+            try:
+                if hasattr(self, 'preview_placeholder'):
+                    self.preview_placeholder.hide()  # Hide placeholder text when showing image
+                self.preview_picture = PushButton(self.gallery_window, image=preview_path, width=400, height=300, grid=[1, 0])
+                self.preview_picture.command = lambda: self.play_video(file_name)
+            except utilities.GUIZeroException as e:
+                # Handle the exception if the image cannot be loaded
+                print(f"Error loading image: {e}")
+                self.show_preview_placeholder()
         else:
             # If preview doesn't exist, show a default placeholder or message
-            if not hasattr(self, 'preview_placeholder'):
-                self.preview_placeholder = Text(self.gallery_window, text="Preview unavailable", grid=[1, 0])
-            else:
-                self.preview_placeholder.value = "Preview unavailable"
-                self.preview_placeholder.show()
+            self.show_preview_placeholder()
+
+    def show_preview_placeholder(self):
+        # Show a default placeholder or message when preview is unavailable
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.hide()
+        if not hasattr(self, 'preview_placeholder'):
+            self.preview_placeholder = PushButton(self.gallery_window, text="Preview Unavailable", width=400, height=300, grid=[
+                                                  1, 0])
+        else:
+            self.preview_placeholder.text = "Preview Unavailable"
+            self.preview_placeholder.show()
 
         
     def settings_btn_function(self):
@@ -341,8 +472,6 @@ class PIMSLO(threading.Thread):
         self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
     
     def sync_usb(self):
-        with interrupt_lock:
-            self.interrupt = True
         try:
             self.usb_window.show()
         except AttributeError:
@@ -386,12 +515,8 @@ class PIMSLO(threading.Thread):
             time.sleep(2)
             usb_text.hide()
             self.usb_window.hide()
-
-        self.interrupt = False
         
     def sync_rclone(self):
-        with interrupt_lock:
-            self.interrupt = True
         print("(upload_images) Sync Images Button Pressed")
         try:
             self.upload_window.show()
@@ -407,13 +532,13 @@ class PIMSLO(threading.Thread):
         
         time.sleep(1)
         
-        print("Checking for Internet Connection")
+        print("(sync_rclone)Checking for Internet Connection")
         try:
             response = urllib.request.urlopen('http://www.google.com')
-            print("Internet Connection Found")
+            print("(sync_rclone)Internet Connection Found")
             self.wifi_error = False
         except:
-            print("No Internet Connection Found")
+            print("(sync_rclone)No Internet Connection Found")
             update_error_text = Text(self.upload_window, color="red", grid=[
                 0, 5], text="ERROR:No Internet Connection", size=22)
             self.upload_window.update()
@@ -427,7 +552,7 @@ class PIMSLO(threading.Thread):
                 0, 7], text="Returning to Main Window", size=22)
             self.upload_window.update()
             time.sleep(2)
-            print("Hiding Upload Window")
+            print("(sync_rclone)Hiding Upload Window")
             self.upload_window.hide()
             time.sleep(2)
             update_error_text.hide()
@@ -494,7 +619,6 @@ class PIMSLO(threading.Thread):
         update_text3.hide()
         print("Hiding Upload Window")
         self.upload_window.hide()
-        self.interrupt = False
         return
         
 
@@ -530,77 +654,72 @@ class PIMSLO(threading.Thread):
     def pic_preview(self):
         while(True):
             self.setup_directories()
+            error = False
             time.sleep(0.25)
-            # Run libcamera-still command
             self.pic_path = os.path.join(self.pic_dir, "captured.png")
-            print("(process_picture)", self.pic_path)
-            command = [
-                "libcamera-still",
-                "-o", self.pic_path,
-                "--vflip", "--width", str(self.resolution[0]) ,"--height", str(self.resolution[1]),
-                "--qt-preview",
-                "-t", "0",
-                "--autofocus-speed", 'fast',
-                '--autofocus-mode', 'continuous', 
-                "-k"
-            ]
+            print("(pic_preview)", self.pic_path)
+            picam2 = Picamera2()
+            picam2.start_preview(Preview.QTGL, x=40, y=120,
+                                 width=620, height=350)
+            preview_config = picam2.create_preview_configuration(main={"size": (self.resolution[0], self.resolution[1])})
+            preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
+            picam2.configure(preview_config)
+            picam2.start()
             self.red_led_on()
-        
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            print(f"Running command: {' '.join(command)}")
-            time.sleep(4)
-            
+            ctrls = Controls(picam2)  
+            time.sleep(1)
             # Command to get the window ID
-            get_window_id_command = ['xdotool', 'search', '--name', '#']
+            get_window_id_command = ['xdotool', 'search', '--name', 'QtGlPreview']
 
-            # Execute the command and capture the output
-            window_process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            window_id, error = window_process.communicate()
-
-            # Strip whitespace to get the clean window ID
-            window_id = window_id.strip()
-
+            self.window_id = get_window_id(get_window_id_command)
+            print("(pic_preview) WindowID", self.window_id)
             # Check if window ID was found
             with interrupt_lock:
                     interrupted = self.interrupt
-            if window_id and not interrupted:
+            if self.window_id and not interrupted:
                 # Move the window
-                subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
+                subprocess.Popen(
+                    ['xdotool', 'windowmove', self.window_id, '40', '120'])
                 # Activate the window
-                subprocess.Popen(['xdotool', 'windowactivate', window_id])
+                subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
             else:
-                print("Window ID not found")
-            
-            print("Waiting for rotary encoder...")
-            time.sleep(2)
+                print("(pic_preview) Window ID not found")
             previous_value = abs(int(self.encoder.position))
             while(self.rotary_encoder_full_revolution(previous_value) == False):
                 # Check if window ID was found
                 with interrupt_lock:
                     interrupted = self.interrupt
-                if window_id and not interrupted:
+                if self.window_id and not interrupted:
                     # Move the window
-                    subprocess.Popen(['xdotool', 'windowmove', window_id, '70', '130'])
+                    subprocess.Popen(['xdotool', 'windowmove', self.window_id, '40', '120'])
                     # Activate the window
-                    subprocess.Popen(['xdotool', 'windowactivate', window_id])
-                else:
-                    pass
-            print("Rotary encoder triggered. Sending input to subprocess...")
-            try:
-                stdout, stderr = process.communicate(input=b'\n', timeout=5)
-                if stdout:
-                    print(f"STDOUT: {stdout}")
-                if stderr:
-                    print(f"STDERR: {stderr}")
-            except subprocess.TimeoutExpired:
-                print("(process_picture)Timed out!")
-            if process.poll() is None:
-                print("Killing and terminating the process.")
-                process.kill()
-                process.terminate()
-            else:
-                print("Process already terminated.")
-                subprocess.Popen(['pkill', 'libcamera-still']).wait()
+                    subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
+                    if(self.analog_ctrl_state):
+                        analogue_gain = convert_exposure(self.chan0.voltage)
+                        ctrls.AnalogueGain = analogue_gain
+                        self.analog_gain_button.text = "Analog Gain:" + \
+                            str(analogue_gain)
+                    else:
+                        ctrls.AnalogueGain = 0
+                    if(self.brightness_ctrl_state):
+                        brightness = convert_brightness(self.chan1.voltage)
+                        ctrls.Brightness = brightness
+                        self.brightness_button.text = "Brightness:" + str(brightness)
+                    else:
+                        ctrls.Brightness = 0
+                    picam2.set_controls(ctrls)
+                    error = False
+                elif error == False:
+                    print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
+                    error = True
+            print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
+            picam2.autofocus_cycle()
+            time.sleep(0.75)
+            picam2.capture_file(self.pic_path)
+            picam2.close()
+            time.sleep(1.5)
+            # Activate the window
+            subprocess.Popen(['xdotool', 'search', '--name', 'QtGlPreview', 'windowclose'])
             self.process_picture()
             time.sleep(2)
             
@@ -622,7 +741,8 @@ class PIMSLO(threading.Thread):
         
         # List only .mp4 and .gif files in the directory
         self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
-
+        # Sort the files by the extracted timestamp, newest first
+        self.files.sort(key=extract_timestamp, reverse=True)
         for file in self.files:
             if file.endswith(".mp4"):
                 video_path = os.path.join(self.video_final_dir, file)
@@ -775,10 +895,10 @@ class PIMSLO(threading.Thread):
         print("(crop_video) Cropping Video")
         video_names = ["top_left", "top_right", "bottom_left", "bottom_right"]
         crop_commands = [
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:960:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_right.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:0:702" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_left.mp4")}',
-                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=960:358:960:702" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_right.mp4")}'
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=in_w/2:in_h/2:0:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=in_w/2:in_h/2:in_w/2:0" -c:v libx264 {os.path.join(self.video_raw_dir, "top_right.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=in_w/2:in_h/2:0:in_h/2" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_left.mp4")}',
+                f'ffmpeg -hide_banner -loglevel error -i {self.video_combined_path} -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" -c:v libx264 {os.path.join(self.video_raw_dir, "bottom_right.mp4")}'
         ]
 
         print("Cropping Video")
@@ -901,6 +1021,9 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def process_picture(self):
+        # check to see if self.pic_path exists. If not, return
+        if not self.pic_path or not os.path.exists(self.pic_path):
+            return
         with interrupt_lock:
             self.interrupt = True
         self.processing_window = Window(self.app, bg="black", layout="grid", title="Processing")
@@ -950,21 +1073,26 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def rotary_encoder_full_revolution(self, previous_value):
-        time.sleep(0.75)
-        current_value = abs(int(self.encoder.position))
-        # print(f"(rotary_encoder_full_revolution) current_value: {current_value}, previous_value: {previous_value}")
-        if (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
-            return True
-        else:
-            return False
+        try:
+            time.sleep(0.75)
+            current_value = abs(int(self.encoder.position))
+            if(current_value > previous_value + 280) or (current_value < previous_value - 280 ):
+                return False
+            elif (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
+                return True
+            else:
+                return False
+        except OSError as e:
+            print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")
+            return False  # Or handle it in a way that makes sense for your application
     
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:0:0" {os.path.join(self.pic_dir, "0001.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:960:0" {os.path.join(self.pic_dir, "0002.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:0:702" {os.path.join(self.pic_dir, "0003.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=960:358:960:702" {os.path.join(self.pic_dir, "0004.png")}'
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:0" {os.path.join(self.pic_dir, "0002.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:in_h/2" {os.path.join(self.pic_dir, "0003.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
         for command in crop_commands:
