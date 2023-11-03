@@ -659,8 +659,8 @@ class PIMSLO(threading.Thread):
             self.pic_path = os.path.join(self.pic_dir, "captured.png")
             print("(pic_preview)", self.pic_path)
             picam2 = Picamera2()
-            picam2.start_preview(Preview.QTGL, x=40, y=120,
-                                 width=620, height=350)
+            picam2.start_preview(Preview.QTGL, x=30, y=120,
+                                 width=630, height=350)
             preview_config = picam2.create_preview_configuration(main={"size": (self.resolution[0], self.resolution[1])})
             preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
             picam2.configure(preview_config)
@@ -679,7 +679,7 @@ class PIMSLO(threading.Thread):
             if self.window_id and not interrupted:
                 # Move the window
                 subprocess.Popen(
-                    ['xdotool', 'windowmove', self.window_id, '40', '120'])
+                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
                 # Activate the window
                 subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
             else:
@@ -691,7 +691,7 @@ class PIMSLO(threading.Thread):
                     interrupted = self.interrupt
                 if self.window_id and not interrupted:
                     # Move the window
-                    subprocess.Popen(['xdotool', 'windowmove', self.window_id, '40', '120'])
+                    subprocess.Popen(['xdotool', 'windowmove', self.window_id, '30', '120'])
                     # Activate the window
                     subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
                     if(self.analog_ctrl_state):
