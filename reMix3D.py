@@ -7,7 +7,7 @@ import shutil
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities
+from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities, Slider, CheckBox
 from os import popen, path
 import socket
 import urllib.request
@@ -118,7 +118,7 @@ def get_battery():
 class PIMSLO(threading.Thread):
     def __init__(self, resolution=(1920, 1080), framerate=15):
         super().__init__()
-        time.sleep(2)
+        time.sleep(4)
         self.debug = True
         self.resolution = resolution
         self.framerate = framerate
@@ -131,8 +131,14 @@ class PIMSLO(threading.Thread):
         self.drive_location = "/home/pi/drive/Garage_Videos/"
         self.usb_option = None
         self.interrupt = False
+        self.color_window = False
+        self.sync = False
         self.brightness_ctrl_state = False
         self.analog_ctrl_state = False
+        self.saturation_state = False
+        self.contrast_state = False
+        self.sharpness_state = False
+        
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -158,26 +164,19 @@ class PIMSLO(threading.Thread):
         print("Setup Complete")
 
     def brightness_ctrl(self):
-        with interrupt_lock:
-            self.interrupt = True
         if self.brightness_ctrl_state == False:
             self.brightness_ctrl_state = True
         else:
             self.brightness_ctrl_state = False
             self.brightness_button.text = "Brightness:OFF"
-        self.interrupt = False
 
     def analog_ctrl(self):
-        with interrupt_lock:
-            self.interrupt = True
-            
         if self.analog_ctrl_state == False:
             self.analog_ctrl_state = True
         else:
             self.analog_ctrl_state = False
             self.analog_gain_button.text="Analog Gain:OFF"
         
-        self.interrupt = False
     def initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
 
@@ -204,31 +203,198 @@ class PIMSLO(threading.Thread):
         self.battery.text_color = "white"
 
         # Create the main camera preview area
-        preview_area = Box(self.app, layout="grid", align="top")
+        self.preview_area = Box(self.app, layout="grid", align="top")
 
         # Dummy camera feeds
-        cam1 = Box(preview_area, layout="auto", grid=[1, 1], border=True)
-        cam2 = Box(preview_area, layout="auto", grid=[2, 1], border=True)
-        cam3 = Box(preview_area, layout="auto", grid=[1, 2], border=True)
-        cam4 = Box(preview_area, layout="auto", grid=[2, 2], border=True)
+        cam1 = Box(self.preview_area, layout="auto", grid=[1, 1], border=True)
+        cam2 = Box(self.preview_area, layout="auto", grid=[2, 1], border=True)
+        cam3 = Box(self.preview_area, layout="auto", grid=[1, 2], border=True)
+        cam4 = Box(self.preview_area, layout="auto", grid=[2, 2], border=True)
 
         # Spacer at the right side
         right_spacer = Box(self.app, align="right", width=20)
 
         # Side buttons (Color, Blank, Random, Gallery, Settings)
-        side_buttons = Box(self.app, align="right", layout="grid")
+        self.side_buttons = Box(self.app, align="right", layout="grid")
 
-        color_button = PushButton(side_buttons, text="Color", grid=[0, 0], width=10, height=2)
-        color_button.text_color = "white"
-        blank_button = PushButton(side_buttons, text="", grid=[0, 1], width=10, height=2)
-        blank_button.text_color = "white"
-        gallery_button = PushButton(side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[0, 2], width=10, height=6)
-        gallery_button.text_color = "white"
-        random_button = PushButton(side_buttons, text="", grid=[0, 3], width=10, height=2)
-        random_button.text_color = "white"
-        settings_button = PushButton(side_buttons, text="Settings", command=self.settings_btn_function, grid=[0, 4], width=10, height=2)
-        settings_button.text_color = "white"
+        self.button_1 = PushButton(self.side_buttons, text="| | |", grid=[
+                                  1, 0], width=10, height=2)
+        self.button_1.text_color = "white"
+        self.button_2 = PushButton(self.side_buttons, text="Color", command=self.color_btn_function, grid=[1, 1], width=10, height=2)
+        self.button_2.text_color = "white"
+        self.button_3 = PushButton(self.side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[1, 2], width=10, height=3)
+        self.button_3.text_color = "white"
+        self.button_4 = PushButton(self.side_buttons, text="Sync", command=self.sync_btn_function, grid=[1, 3], width=10, height=2)
+        self.button_4.text_color = "white"
+        self.button_5 = PushButton(self.side_buttons, text="GIF Config", command=self.gif_config_btn_function, grid=[1, 4], width=10, height=2)
+        self.button_5.text_color = "white"
+        self.button_6 = PushButton(self.side_buttons, text="Settings",
+                                   command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
+        self.button_6.text_color = "white"
 
+    def color_btn_function(self):
+        print("(initialize_color_settings) Initialize Color Settings")
+        with interrupt_lock:
+            self.interrupt = True
+            self.color_window = True
+        
+        self.button_1.hide()
+        self.button_2.hide()
+        self.button_3.hide()
+        self.button_4.hide()
+        self.button_5.hide()
+        self.button_6.hide()
+        
+        if hasattr(self, 'saturation_checkbox'):
+            self.title.show()
+            self.saturation_checkbox.show()
+            self.contrast_checkbox.show()
+            self.sharpness_checkbox.show()
+            self.close_color_btn.show()
+            
+            if(self.saturation_state):
+                self.saturation_slider.show()
+                self.saturation_checkbox.value = 1
+            if(self.contrast_state):
+                self.contrast_slider.show()
+                self.contrast_checkbox.value = 1
+            if(self.sharpness_state):
+                self.sharpness_slider.show()
+                self.sharpness_checkbox.value = 1
+
+        else:
+            self.title = PushButton(self.side_buttons, text="Color", grid=[
+                                    1, 0], width=10, height=3)
+            self.title.text_color = "white"
+            self.saturation_checkbox = CheckBox(self.side_buttons, text="Saturation",
+                                    command=lambda: self.toggle_slider(self.saturation_checkbox), grid=[1, 1], width=10, height=3)
+            self.saturation_checkbox.text_color = "white"
+            self.contrast_checkbox = CheckBox(self.side_buttons, text="Contrast",
+                                    command=lambda: self.toggle_slider(self.contrast_checkbox), grid=[1, 2], width=10, height=3)
+            self.contrast_checkbox.text_color = "white"
+            self.sharpness_checkbox = CheckBox(self.side_buttons, text="Sharpness", grid=[
+                                    1, 3], command=lambda: self.toggle_slider(self.sharpness_checkbox), width=10, height=3)
+            self.sharpness_checkbox.text_color = "white"
+            self.close_color_btn = PushButton(self.side_buttons, text=" X ", grid=[
+                                    1, 4], width=10, height=5, command=self.close_color)
+            self.close_color_btn.text_color = "white"
+            
+            self.saturation_slider = Slider(
+                self.side_buttons, start=0, end=32, grid=[0, 1], align="left", visible=False, width=200, height=40)
+            self.saturation_slider.value = 0  # setting a default value
+            self.saturation_slider.text_color = "white"
+            self.saturation_slider.bg = "black"
+            
+            self.contrast_slider = Slider(
+                self.side_buttons, start=0, end=32, grid=[0, 2], align="left", visible=False, width=200, height=40)
+            self.contrast_slider.value = 0  # setting a default value
+            self.contrast_slider.text_color = "white"
+            self.contrast_slider.bg = "black"
+
+            self.sharpness_slider = Slider(
+                self.side_buttons, start=0, end=16, grid=[0, 3], align="left", visible=False, width=200, height=40)
+            self.sharpness_slider.value = 0  # setting a default value
+            self.sharpness_slider.text_color = "white"
+            self.sharpness_slider.bg = "black"
+
+
+    def toggle_slider(self, checkbox):
+        # Determine which checkbox was toggled and set the corresponding state variable
+        if checkbox == self.saturation_checkbox:
+            self.saturation_state = checkbox.value
+            self.saturation_slider.visible = checkbox.value
+            if self.saturation_slider.visible:
+                self.saturation_slider.show()
+            else:
+                self.saturation_slider.hide()
+        elif checkbox == self.contrast_checkbox:
+            self.contrast_state = checkbox.value
+            self.contrast_slider.visible = checkbox.value
+            if self.contrast_slider.visible:
+                self.contrast_slider.show()
+            else:
+                self.contrast_slider.hide()
+        elif checkbox == self.sharpness_checkbox:
+            self.sharpness_state = checkbox.value
+            self.sharpness_slider.visible = checkbox.value
+            if self.sharpness_slider.visible:
+                self.sharpness_slider.show()
+            else:
+                self.sharpness_slider.hide()
+
+    def close_color(self):
+        # Destroy the settings window
+        self.title.hide()
+        self.saturation_checkbox.hide()
+        self.contrast_checkbox.hide()
+        self.sharpness_checkbox.hide()
+        self.close_color_btn.hide()
+        self.saturation_slider.hide()
+        self.contrast_slider.hide()
+        self.sharpness_slider.hide()
+        
+        self.button_1.show()
+        self.button_2.show()
+        self.button_3.show()
+        self.button_4.show()
+        self.button_5.show()
+        self.button_6.show()
+        self.interrupt = False
+        self.color_window = False
+    
+    def sync_btn_function(self):
+        
+        print("(sync_btn_function) Initialize Sync Settings")
+        with interrupt_lock:
+            self.interrupt = True
+            self.sync = True
+
+        self.button_1.hide()
+        self.button_2.hide()
+        self.button_3.hide()
+        self.button_4.hide()
+        self.button_5.hide()
+        self.button_6.hide()
+
+        if hasattr(self, 'sync_title'):
+            self.sync_title.show()
+            self.usb_btn.show()
+            self.rclone_btn.show()
+            self.close_sync_btn.show()
+
+        else:
+            self.sync_title = PushButton(self.side_buttons, text="SYNC", grid=[
+                                    1, 0], width=10, height=4)
+            self.sync_title.text_color = "white"
+            self.usb_btn = PushButton(self.side_buttons, text="USB", grid=[
+                1, 1], width=10, height=5, command=self.sync_usb)
+            self.usb_btn.text_color = "white"
+            self.rclone_btn = PushButton(self.side_buttons, text="Rclone", grid=[
+                                    1, 2], width=10, height=5, command=self.sync_rclone)
+            self.rclone_btn.text_color = "white"
+            self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
+                1, 3], width=10, height=3, command=self.close_sync)
+            self.close_sync_btn.text_color = "white"
+
+    def close_sync(self):
+        # Destroy the settings window
+        self.sync_title.hide()
+        self.usb_btn.hide()
+        self.rclone_btn.hide()
+        self.close_sync_btn.hide()
+        
+        self.button_1.show()
+        self.button_2.show()
+        self.button_3.show()
+        self.button_4.show()
+        self.button_5.show()
+        self.button_6.show()
+        self.interrupt = False
+        self.sync = False
+
+    def gif_config_btn_function(self):
+        pass
+    
     def delete_all_files(self):
         rm_command = "rm -rf " + self.video_final_dir + "/*"
         subprocess.run(rm_command, shell=True, check=True)
@@ -386,17 +552,6 @@ class PIMSLO(threading.Thread):
         # Create a centered wrapper box
         wrapper_box = Box(self.settings_window, layout="grid", grid=[0,0], width=800, height="fill")
         wrapper_box.tk.grid(row=0, column=0, padx=200, pady=50, sticky="nsew")
-        # USB Settings Title
-        Text(wrapper_box, text="SETTINGS", grid=[0,0], size=30, font="Arial", color="white", bg="black")
-        
-        # RClone Sync Button
-        rclone_btn = PushButton(wrapper_box, text="Sync - RClone", grid=[0,1], command=self.sync_rclone)
-
-        # USB Settings Title
-        Text(wrapper_box, text="USB Settings", grid=[0,2], size=24, font="Arial", color="white", bg="black")
-
-        # USB ButtonGroup Options
-        usb_btn = PushButton(wrapper_box, text="Sync - USB", grid=[0,3], command=self.sync_usb)
 
         # Resolution Title
         self.resolution_text = Text(wrapper_box, text="Resolution", grid=[0,4], size=24, font="Arial", color="white", bg="black")
@@ -433,7 +588,7 @@ class PIMSLO(threading.Thread):
         restart_btn = PushButton(wrapper_box, text="Restart", grid=[1,10], width="fill", align="bottom", command=self.restart_app)
         
         # Set text colors for buttons
-        for btn in [rclone_btn, usb_btn, self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn, restart_btn]:
+        for btn in [ self.resolution_options, home_btn, framerate_minus_btn, framerate_plus_btn, loop_count_minus_btn, loop_count_plus_btn, restart_btn]:
             btn.text_color = "white"
 
     # This can be outside of the main function
@@ -659,14 +814,17 @@ class PIMSLO(threading.Thread):
             self.pic_path = os.path.join(self.pic_dir, "captured.png")
             print("(pic_preview)", self.pic_path)
             picam2 = Picamera2()
+            window_height = 350
+            window_width = 630
             picam2.start_preview(Preview.QTGL, x=30, y=120,
-                                 width=630, height=350)
+                                 width=window_width, height=window_height)
             preview_config = picam2.create_preview_configuration(main={"size": (self.resolution[0], self.resolution[1])})
             preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
             picam2.configure(preview_config)
             picam2.start()
             self.red_led_on()
-            ctrls = Controls(picam2)  
+            ctrls = Controls(picam2)
+            print("controls", ctrls)
             time.sleep(1)
             # Command to get the window ID
             get_window_id_command = ['xdotool', 'search', '--name', 'QtGlPreview']
@@ -684,29 +842,59 @@ class PIMSLO(threading.Thread):
                 subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
             else:
                 print("(pic_preview) Window ID not found")
+            metadata = picam2.capture_metadata()
             previous_value = abs(int(self.encoder.position))
             while(self.rotary_encoder_full_revolution(previous_value) == False):
                 # Check if window ID was found
                 with interrupt_lock:
                     interrupted = self.interrupt
-                if self.window_id and not interrupted:
-                    # Move the window
-                    subprocess.Popen(['xdotool', 'windowmove', self.window_id, '30', '120'])
-                    # Activate the window
-                    subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
+                if self.window_id:
+                    if not interrupted:
+                        # Adjust the Size
+                        subprocess.Popen(
+                            ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
+                        # Move the window
+                        subprocess.Popen(['xdotool', 'windowmove', self.window_id, '30', '120'])
+                        # Activate the window
+                        subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
+                    elif self.color_window:
+                        # Adjust the Size
+                        subprocess.Popen(
+                            ['xdotool', 'windowsize', self.window_id, str((2*window_width)/3), str((2*window_height)/2)])
+                        # Move the window
+                        subprocess.Popen(
+                            ['xdotool', 'windowmove', self.window_id, '30', '120'])
+                        # Activate the window
+                        subprocess.Popen(
+                            ['xdotool', 'windowactivate', self.window_id])
                     if(self.analog_ctrl_state):
                         analogue_gain = convert_exposure(self.chan0.voltage)
                         ctrls.AnalogueGain = analogue_gain
                         self.analog_gain_button.text = "Analog Gain:" + \
                             str(analogue_gain)
                     else:
-                        ctrls.AnalogueGain = 0
+                        ctrls.AnalogueGain = 5
                     if(self.brightness_ctrl_state):
                         brightness = convert_brightness(self.chan1.voltage)
                         ctrls.Brightness = brightness
                         self.brightness_button.text = "Brightness:" + str(brightness)
                     else:
                         ctrls.Brightness = 0
+                    if(self.saturation_state):
+                        ctrls.Saturation = self.saturation_slider.value
+                    else:
+                        if hasattr(ctrls, 'Saturation'):
+                            ctrls.Saturation = 1
+                    if(self.contrast_state):
+                        ctrls.Contrast = self.contrast_slider.value
+                    else:
+                        if hasattr(ctrls, 'Contrast'):
+                            ctrls.Contrast = 1
+                    if(self.sharpness_state):
+                        ctrls.Sharpness = self.sharpness_slider.value
+                    else:
+                        if hasattr(ctrls, 'Sharpness'):
+                            ctrls.Sharpness = 1
                     picam2.set_controls(ctrls)
                     error = False
                 elif error == False:
@@ -721,7 +909,6 @@ class PIMSLO(threading.Thread):
             # Activate the window
             subprocess.Popen(['xdotool', 'search', '--name', 'QtGlPreview', 'windowclose'])
             self.process_picture()
-            time.sleep(2)
             
             
     def gallery_btn_function(self):
@@ -1078,7 +1265,7 @@ class PIMSLO(threading.Thread):
             current_value = abs(int(self.encoder.position))
             if(current_value > previous_value + 280) or (current_value < previous_value - 280 ):
                 return False
-            elif (current_value > previous_value + 18 ) or (current_value < previous_value - 18 ):
+            elif (current_value > previous_value + 16 ) or (current_value < previous_value - 16 ):
                 return True
             else:
                 return False
@@ -1097,7 +1284,7 @@ class PIMSLO(threading.Thread):
 
         for command in crop_commands:
             subprocess.run(command, shell=True, check=True)
-            time.sleep(0.25)
+            time.sleep(0.1)
 
         # remove the original picture
         os.remove(pic_path)
@@ -1115,7 +1302,7 @@ class PIMSLO(threading.Thread):
         gif_command = f'ffmpeg -hide_banner -loglevel error -r {self.pic_framerate} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={self.pic_framerate}" -y -c:v gif -loop {self.loop_count} {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
-        time.sleep(0.25)
+        time.sleep(0.1)
         
         self.usb_path = check_usb_drives()
         if(self.usb_path):
