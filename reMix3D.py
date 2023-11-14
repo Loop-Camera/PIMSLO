@@ -118,12 +118,13 @@ def get_battery():
         return ""
     
 class PIMSLO(threading.Thread):
-    def __init__(self, resolution=(1920, 1080), framerate=15):
+    def __init__(self, resolution=(1920, 1080), framerate=15, format="gif"):
         super().__init__()
         time.sleep(4)
         self.debug = True
         self.resolution = resolution
         self.framerate = framerate
+        self.format = format
         self.pic_framerate = 4
         self.loop_count = 8
         self.recording = False
@@ -142,6 +143,7 @@ class PIMSLO(threading.Thread):
         self.contrast_state = False
         self.sharpness_state = False
         self.photo = False
+        self.wifi_status = False
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -218,10 +220,8 @@ class PIMSLO(threading.Thread):
         self.analog_gain_button.text_color = "white"
         self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
         self.brightness_button.text_color = "white"
-        # self.frame_rate_button = PushButton(self.top_menu, text="Framerate: "+ str(self.framerate), grid=[5, 1], width=12, height=2)
-        self.frame_rate_button = PushButton(
-            self.top_menu, text="", grid=[5, 1], width=12, height=2)
-        self.frame_rate_button.text_color = "white"
+        self.wifi_status_button = PushButton(self.top_menu, text="Wifi", grid=[5, 1], width=12, height=2)
+        self.wifi_status_button.text_color = "white"
         self.battery = PushButton(self.top_menu, text=get_battery(), grid=[6, 1], width=13, height=2)
         self.battery.text_color = "white"
 
@@ -245,7 +245,7 @@ class PIMSLO(threading.Thread):
         self.button_3.text_color = "white"
         self.button_4 = PushButton(self.side_buttons, text="Sync", command=self.sync_btn_function, grid=[1, 3], width=10, height=2)
         self.button_4.text_color = "white"
-        self.button_5 = PushButton(self.side_buttons, text="GIF Config", command=self.gif_config_btn_function, grid=[1, 4], width=10, height=2)
+        self.button_5 = PushButton(self.side_buttons, text="Image Config", command=self.image_config_btn_function, grid=[1, 4], width=10, height=2)
         self.button_5.text_color = "white"
         self.button_6 = PushButton(self.side_buttons, text="Settings",
                                    command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
@@ -379,7 +379,7 @@ class PIMSLO(threading.Thread):
         self.video_button.hide()
         self.analog_gain_button.hide()
         self.brightness_button.hide()
-        self.frame_rate_button.hide()
+        self.wifi_status_button.hide()
 
         if hasattr(self, 'sync_title'):
             self.sync_title.show()
@@ -466,7 +466,7 @@ class PIMSLO(threading.Thread):
         self.video_button.show()
         self.analog_gain_button.show()
         self.brightness_button.show()
-        self.frame_rate_button.show()
+        self.wifi_status_button.show()
         self.interrupt = False
         self.sync = False
 
@@ -486,7 +486,7 @@ class PIMSLO(threading.Thread):
         self.video_button.hide()
         self.analog_gain_button.hide()
         self.brightness_button.hide()
-        self.frame_rate_button.hide()
+        self.wifi_status_button.hide()
         
         # Step 1: Create the gallery_title
         if hasattr(self, 'gallery_title'):
@@ -561,7 +561,6 @@ class PIMSLO(threading.Thread):
         # Step 3: Hide the loading message after previews are generated
         loading_text.hide()
             
-        # Create a ListBox in Column 0, Row 0
         self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
         self.file_listbox.text_color = "white"
         
@@ -601,14 +600,14 @@ class PIMSLO(threading.Thread):
         self.video_button.show()
         self.analog_gain_button.show()
         self.brightness_button.show()
-        self.frame_rate_button.show()
+        self.wifi_status_button.show()
         self.interrupt = False
         self.gallery = False
         
-    def gif_config_btn_function(self):
+    def image_config_btn_function(self):
         with interrupt_lock:
             self.interrupt = True
-            self.gif_config = True
+            self.image_config = True
 
         self.button_1.hide()
         self.button_2.hide()
@@ -621,15 +620,21 @@ class PIMSLO(threading.Thread):
         self.video_button.hide()
         self.analog_gain_button.hide()
         self.brightness_button.hide()
-        self.frame_rate_button.hide()
+        self.wifi_status_button.hide()
         
-        if hasattr(self, 'gif_config_title'):
-            self.gif_config_title.show()
+        if hasattr(self, 'image_config_title'):
+            self.image_config_title.show()
             self.clear_btn_1.show()
             self.clear_btn_2.show()
             self.clear_btn_3.show()
             self.clear_btn_4.show()
             self.clear_btn_5.show()
+            self.aspect_ratio_btn.show()
+            self.resolution_btn.show()
+            self.loop_btn.show()
+            self.framerate_btn.show()
+            self.format_btn.show()
+            self.close_image_config_btn.show()
         else:
             self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
                 1, 1], width=10, height=2)
@@ -642,64 +647,169 @@ class PIMSLO(threading.Thread):
             self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
                 5, 1], width=10, height=2)
 
-            self.gif_config_title = PushButton(self.side_buttons, text="GIF Config", grid=[
-                1, 0], width=10, height=2)
-            self.gif_config_title.text_color = "white"
-            self.aspect_ratio = PushButton(self.side_buttons, text="Aspect Ratio", grid=[
-                2, 0], width=10, height=2)
-            self.aspect_ratio.text_color = "white"
-            self.resolution = PushButton(self.side_buttons, text="Resolution", grid=[
-                3, 0], width=10, height=2)
-            self.resolution.text_color = "white"
+            self.image_config_title = PushButton(self.side_buttons, text="Image Config", grid=[
+                1, 1], width=10, height=2)
+            self.image_config_title.text_color = "white"
+            self.aspect_ratio_btn = PushButton(self.side_buttons, text="Aspect Ratio", grid=[
+                1, 2], width=10, height=2, command=self.aspect_ratio_fnc)
+            self.aspect_ratio_btn.text_color = "white"
+            self.resolution_btn = PushButton(self.side_buttons, text="Resolution", grid=[
+                1, 3], width=10, height=2, command=self.resolution_fnc)
+            self.resolution_btn.text_color = "white"
             self.loop_btn = PushButton(self.side_buttons, text="Loop", grid=[
-                4, 0], width=10, height=2)
+                1, 4], width=10, height=2, command=self.loop_fnc)
             self.loop_btn.text_color = "white"
             self.framerate_btn = PushButton(self.side_buttons, text="Framerate", grid=[
-                5, 0], width=10, height=2)
+                1, 5], width=10, height=2, command=self.framerate_fnc)
             self.framerate_btn.text_color = "white"
-            self.close_gif_btn = PushButton(self.side_buttons, text="X", grid=[
-                6, 0], width=10, height=4, command=self.close_gif_window)
-            self.close_gif_btn.text_color = "white"
-        # # Resolution Title
-        # self.resolution_text = Text(wrapper_box, text="Resolution", grid=[0,4], size=24, font="Arial", color="white", bg="black")
-        # # Resolution ButtonGroup Options
-        # if self.resolution[1] == 1080:
-        #     res_option = "1080p"
-        # elif self.resolution[1] == 720:
-        #     res_option = "720p"
-        # else:
-        #     res_option = "1080p"
+            self.format_btn = PushButton(self.side_buttons, text="Format", grid=[
+                1, 6], width=10, height=2, command=self.format_fnc)
+            self.format_btn.text_color = "white"
+            self.close_image_config_btn = PushButton(self.side_buttons, text="X", grid=[
+                1, 7], width=10, height=2, command=self.close_image_config_window)
+            self.close_image_config_btn.text_color = "white"
+            self.aspect_ratio_box = Box(self.preview_area, grid=[
+                1, 1], width="625", height="310")
+            self.resolution_box = Box(self.preview_area, grid=[1,1], width="625", height="310")
+            self.loop_box = Box(self.preview_area, grid=[
+                1, 1], width="625", height="310")
+            self.framerate_box = Box(self.preview_area, grid=[
+                1, 1], width="625", height="310")
+            self.format_box = Box(self.preview_area, grid=[
+                1, 1], width="625", height="310")
 
-        # self.resolution_options = ButtonGroup(wrapper_box, options=[["1080p", "1080p"], ["720p", "720p"]], grid=[0,5], selected=res_option, horizontal=True, command=self.resolution_settings)
-        # self.resolution_text.value = f"Resolution: {self.resolution_options.value_text}"
-        
-        # # Framerate Settings
-        # Text(wrapper_box, text="Framerate:", grid=[0,6], size=16, font="Arial", color="white", bg="black")
-        
-        # # Minus and Plus buttons for framerate
-        # framerate_minus_btn = PushButton(wrapper_box, text="-", grid=[1,7], width="fill", command=self.decrease_framerate)
-        # self.framerate_label = Text(wrapper_box, text=str(self.pic_framerate), grid=[2,7], size=14, font="Arial", color="white", bg="black")
-        # framerate_plus_btn = PushButton(wrapper_box, text="+", grid=[3,7], width="fill", command=self.increase_framerate)
+    def update_button_styles(self, active_btn):
+        # Set the active button's style
+        active_btn.text_color = "black"
+        active_btn.bg = "white"
 
-        # # Loop Count Settings
-        # Text(wrapper_box, text="Loop Count:", grid=[0,8], size=16, font="Arial", color="white", bg="black")
-        
-        # # Minus and Plus buttons for loop count
-        # loop_count_minus_btn = PushButton(wrapper_box, text="-", grid=[1,9], width="fill", command=self.decrease_loop_count)
-        # self.loop_count_label = Text(wrapper_box, text=str(self.loop_count), grid=[2,9], size=14, font="Arial", color="white", bg="black")
-        # loop_count_plus_btn = PushButton(wrapper_box, text="+", grid=[3,9], width="fill", command=self.increase_loop_count)
+        # List of all buttons
+        all_buttons = [self.aspect_ratio_btn, self.resolution_btn, self.loop_btn, self.framerate_btn, self.format_btn]
+
+        # Update the style of the other buttons
+        for btn in all_buttons:
+            if btn != active_btn:
+                btn.text_color = "white"
+                btn.bg = "black"
     
-    def close_gif_window(self):
-        pass
+    def update_settings_box_styles(self, active_box):
+        # List of all buttons
+        all_boxes = [self.format_box, self.aspect_ratio_box,
+                       self.resolution_box, self.framerate_box, self.format_box]
+
+        # Update the style of the other buttons
+        for box in all_boxes:
+            if box != all_boxes:
+                box.hide()
+            else:
+                box.show()
+
+    # Your individual functions then become much simpler:
+    def aspect_ratio_fnc(self):
+        self.update_button_styles(self.aspect_ratio_btn)
+        self.update_settings_box_styles(self.aspect_ratio_box)
+        Text(self.framerate_box, text="Stay Tuned", grid=[0,6], size=16, font="Arial", color="white", bg="black")
+        
+    def resolution_fnc(self):
+        self.update_button_styles(self.resolution_btn)
+        self.update_settings_box_styles(self.resolution_box)
+
+        # Resolution Title
+        self.resolution_text = Text(self.resolution_box, text="Resolution", grid=[
+                                    0, 0], size=16, font="Arial", color="white", bg="black")
+        # Resolution ButtonGroup Options
+        if self.resolution[1] == 1080:
+            res_option = "1080p"
+        elif self.resolution[1] == 720:
+            res_option = "720p"
+        else:
+            res_option = "1080p"
+        self.resolution_options = ButtonGroup(self.resolution_box, options=[["1080p", "1080p"], ["720p", "720p"]], grid=[
+                                              0, 1], selected=res_option, horizontal=True, command=self.resolution_settings)
+        self.resolution_text.value = f"Resolution: {self.resolution_options.value_text}"
+
+    def loop_fnc(self):
+        self.update_button_styles(self.loop_btn)
+        self.update_settings_box_styles(self.loop_box)
+        # Loop Count Settings
+        Text(self.loop_box, text="Loop Count:", grid=[
+             0, 8], size=16, font="Arial", color="white", bg="black")
+
+        # Minus and Plus buttons for loop count
+        loop_count_minus_btn = PushButton(self.loop_box, text="-", grid=[1,9], width="fill", command=self.decrease_loop_count)
+        self.loop_count_label = Text(self.loop_box, text=str(self.loop_count), grid=[2,9], size=14, font="Arial", color="white", bg="black")
+        loop_count_plus_btn = PushButton(
+            self.loop_box, text="+", grid=[3, 9], width="fill", command=self.increase_loop_count)
+
+    def framerate_fnc(self):
+        self.update_button_styles(self.framerate_btn)
+        self.update_settings_box_styles(self.framerate_box)
+        # Framerate Settings
+        Text(self.framerate_box, text="Framerate:", grid=[0,6], size=16, font="Arial", color="white", bg="black")
+
+        # Minus and Plus buttons for framerate
+        framerate_minus_btn = PushButton(self.framerate_box, text="-", grid=[1,7], width="fill", command=self.decrease_framerate)
+        self.framerate_label = Text(self.framerate_box, text=str(self.pic_framerate), grid=[2,7], size=14, font="Arial", color="white", bg="black")
+        framerate_plus_btn = PushButton(
+            self.framerate_box, text="+", grid=[3, 7], width="fill", command=self.increase_framerate)
+
+    def format_fnc(self):
+        self.update_button_styles(self.format_btn)
+        self.update_settings_box_styles(self.format_box)
+        # Format Title
+        self.format_text = Text(self.format_box, text="Resolution", grid=[
+            0, 0], size=16, font="Arial", color="white", bg="black")
+        
+        # Resolution ButtonGroup Options
+        if self.format == "gif":
+            format_option = "gif"
+        elif self.format == "mp4":
+            format_option = "mp4"
+        else:
+            format_option = "1080p"
+        self.format_options = ButtonGroup(self.format_box, options=["gif", "mp4"], grid=[
+                                              0, 1], selected=format_option, horizontal=True, command=self.format_settings)
+        self.format_text.value = f"Resolution: {self.format_options.value_text}"
+            
+    def close_image_config_window(self):
+        self.image_config_title.hide()
+        self.clear_btn_1.hide()
+        self.clear_btn_2.hide()
+        self.clear_btn_3.hide()
+        self.clear_btn_4.hide()
+        self.clear_btn_5.hide()
+        self.aspect_ratio_btn.hide()
+        self.resolution_btn.hide()
+        self.loop_btn.hide()
+        self.framerate_btn.hide()
+        self.format_btn.hide()
+        self.close_image_config_btn.hide()
+        self.format_box.hide()
+        self.aspect_ratio_box.hide()
+        self.resolution_box.hide()
+        self.framerate_box.hide()
+        self.format_box.hide()
+
+        self.button_1.show()
+        self.button_2.show()
+        self.button_3.show()
+        self.button_4.show()
+        self.button_5.show()
+        self.button_6.show()
+        self.photo_button.show()
+        self.video_button.show()
+        self.analog_gain_button.show()
+        self.brightness_button.show()
+        self.wifi_status_button.show()
+        self.interrupt = False
+        self.image_config = True
     
     def delete_all_files(self):
         rm_command = "rm -rf " + self.video_final_dir + "/*"
         subprocess.run(rm_command, shell=True, check=True)
         print("(delete_all_files) All files deletes")
-        # List only .mp4 and .gif files in the directory
         self.files = []
-        # Create a ListBox in Column 0, Row 0
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[0,0], width=175, height=310, command=self.show_preview)
+        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1,1], width=175, height=310, command=self.show_preview)
         self.file_listbox.text_color = "white"
         self.preview_area.update()
         self.preview_area.show()
@@ -844,7 +954,7 @@ class PIMSLO(threading.Thread):
         self.video_button.hide()
         self.analog_gain_button.hide()
         self.brightness_button.hide()
-        self.frame_rate_button.hide()
+        self.wifi_status_button.hide()
         
         if hasattr(self, 'settings_title'):
             self.settings_title.show()
@@ -953,7 +1063,7 @@ class PIMSLO(threading.Thread):
         self.video_button.show()
         self.analog_gain_button.show()
         self.brightness_button.show()
-        self.frame_rate_button.show()
+        self.wifi_status_button.show()
         self.interrupt = False
         self.settings = False
         
@@ -976,6 +1086,31 @@ class PIMSLO(threading.Thread):
         self.loop_count += 1
         self.loop_count_label.value = str(self.loop_count) 
 
+    def wifi_check(self):
+        while True:
+            with interrupt_lock:
+                interrupted = self.interrupt
+            # Check the state of the environment
+            if (not interrupted):
+                gw = popen("ip -4 route show default").read().split()
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    s.connect((gw[2], 0))
+                    self.host = socket.gethostname()
+                    self.ssid = popen("iwgetid -r").read()
+                    print(
+                        "(wifi_check) WiFi heartbeat working")
+                    self.wifi_status = True
+                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2)
+                    self.wifi_status_button.text_color = "white"
+                except IndexError:
+                    self.wifi_status = False
+                    print(
+                        "(wifi_check) WiFi disconnected")
+                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2)
+                    self.wifi_status_button.text_color = "white"
+            time.sleep(45)
+        
     def gpio_switch(self):
         try:
             while True:
@@ -1012,6 +1147,17 @@ class PIMSLO(threading.Thread):
         self._usb_option = self.usb_options.value
         return
 
+    def format_settings(self):
+        if self.format_options.value == "gif":
+            self.format = "gif"
+        elif self.format_options.value == "mp4":
+            self.format = "mp4"
+        else:
+            # Handle invalid option here
+            pass
+        # Update resolution settings in GUI
+        self.format_text.value = f"Format: {self.format_options.value}"
+        
     def resolution_settings(self):
         if self.resolution_options.value == "1080p":
             self.resolution = (1920, 1080)
@@ -1322,6 +1468,8 @@ class PIMSLO(threading.Thread):
         self.preview_picture_thread.start()
         self.gpio_thread = threading.Thread(target=self.gpio_switch, daemon=True)
         self.gpio_thread.start()
+        self.wifi_thread = threading.Thread(target=self.wifi_check, daemon=True)
+        self.wifi_thread.start()
         self.app.display()
                 
     def kill_recording(self):
