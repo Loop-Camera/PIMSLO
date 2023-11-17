@@ -6,6 +6,7 @@ import threading
 import shutil
 import glob
 import socket
+import re
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
@@ -24,11 +25,41 @@ import busio
 import adafruit_ads1x15.ads1115 as ADS
 from adafruit_ads1x15.analog_in import AnalogIn
 import RPi.GPIO as GPIO
+import json
 
 global BATTERY
-
 interrupt_lock = threading.Lock()
 
+PIMSLO_CONFIG_FILE = '/home/pi/.config/PIMSLO/pimslo.conf'
+
+def read_file(path):
+    """function to read a dictionary file"""
+    try:
+        with open(path) as f:
+            file = f.read()
+            data = json.loads(file)
+            f.close()
+    except Exception as e:
+        print(e)
+        data = ""
+
+    return data
+
+def save_file(path, data):
+    """function to save data to a dictionary file"""
+    print("(save_file)Saving the Following Path:"+path)
+    print(data)
+    try:
+        with open(path, 'w') as f:
+            json.dump(data, f)
+            f.close()
+    except Exception as e:
+        print(e)
+        data = e
+        
+# Local Config File
+default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
+config = default_config
 
 def extract_timestamp(filename):
     # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
@@ -119,15 +150,57 @@ def get_battery():
         return ""
     
 class PIMSLO(threading.Thread):
-    def __init__(self, resolution=(1920, 1080), framerate=15, format="gif", ratio="16:9"):
+    def __init__(self):
         super().__init__()
         time.sleep(4)
         self.debug = True
-        self.resolution = resolution
-        self.framerate = framerate
-        self.format = format
-        self.pic_framerate = 4
-        self.loop_count = 8
+        # Check to see if there is a config file, if not, use the defaults
+        if path.exists(PIMSLO_CONFIG_FILE):
+            # load configuation variables
+            print(" Loading Config File")
+            pimslo_config = read_file(PIMSLO_CONFIG_FILE)
+            print("pimslo_config : ", pimslo_config)
+            if(pimslo_config != config):
+                    print("Config File is different from default")
+                    if(pimslo_config["aspect_ratio"] != config["aspect_ratio"]):
+                        if pimslo_config['aspect_ratio'] == '16:9' or pimslo_config['aspect_ratio'] == '4:3'  or pimslo_config['aspect_ratio'] == '3:2'  or pimslo_config['aspect_ratio'] == '5:4'  or pimslo_config['aspect_ratio'] == '7:5'  or pimslo_config['aspect_ratio'] == '1:1':
+                            config["aspect_ratio"] = pimslo_config["aspect_ratio"]
+                        else:
+                            print("Config aspect_ratio is not set to a valid aspect ratio")
+                    if(pimslo_config["format"] != config["format"]):
+                        if pimslo_config['format'] == 'gif' or pimslo_config['format'] == 'mp4':
+                            config["format"] = pimslo_config["format"]
+                        else:
+                            print("Config format is not set to gif or mp4")
+                    if (pimslo_config["resolution"] != config["resolution"]):
+                        if pimslo_config["resolution"] == [1920,1080] or pimslo_config["resolution"] ==  [1280,720]:
+                            config["resolution"] = pimslo_config["resolution"]
+                        else:
+                            print(
+                                "Config Resolution is not set to 720p, 1080p, 2.7k or 4k")
+                    if pimslo_config['gif_framerate'].isdigit() and int(pimslo_config['gif_framerate']) > 0 and int(pimslo_config['gif_framerate']) <= 30:
+                        config["gif_framerate"] = pimslo_config["gif_framerate"]
+                    else:
+                        print("Config gif_framerate is not set to a number over 1 and below 30")
+                    if pimslo_config['vid_framerate'].isdigit() and int(pimslo_config['vid_framerate']) > 0 and int(pimslo_config['vid_framerate']) <= 30:
+                        config["vid_framerate"] = pimslo_config["vid_framerate"]
+                    else:
+                        print(
+                            "Config vid_framerate is not set to a number over 1 and below 30")
+                    if pimslo_config['loop_count'].isdigit() and int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
+                        config["loop_count"] = pimslo_config["loop_count"]
+                    else:
+                        print(
+                            "Config gif_framerate is not set to a number over 1 and below 30")
+                    print("Default Variables have been updated")
+        else:
+            config["aspect_ratio"] = '16:9'
+            config["resolution"] = [1920,1080]
+            config["format"] = 'gif'
+            config["vid_framerate"] = 15
+            config["gif_framerate"] = 4
+            config["loop_count"] = 8
+        
         self.recording = False
         self.current_file_index = 0
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
@@ -145,7 +218,7 @@ class PIMSLO(threading.Thread):
         self.sharpness_state = False
         self.photo = False
         self.wifi_status = False
-        self.aspect_ratio_selected = ratio
+        
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -173,6 +246,26 @@ class PIMSLO(threading.Thread):
         # GPIO 17 is set as an input and uses the internal pull-down resistor
         GPIO.setup(17, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
         print("Setup Complete")
+    
+    def reset_config(self):
+        # Reset the current active config
+        pimslo_config = read_file(PIMSLO_CONFIG_FILE)
+        pimslo_config['loop_count'] = default_config['loop_count']
+        pimslo_config['vid_framerate'] = default_config['vid_framerate']
+        pimslo_config['gif_framerate'] = default_config['gif_framerate']
+        pimslo_config['resolution'] = default_config['resolution']
+        pimslo_config['format'] = default_config['format']
+        pimslo_config['aspect_ratio'] = default_config['aspect_ratio']
+        
+        # Reset the local config
+        config['loop_count'] = default_config['loop_count']
+        config['vid_framerate'] = default_config['vid_framerate']
+        config['gif_framerate'] = default_config['gif_framerate']
+        config['resolution'] = default_config['resolution']
+        config['format'] = default_config['format']
+        config['aspect_ratio'] = default_config['aspect_ratio']
+
+        save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
     def brightness_ctrl(self):
         if self.brightness_ctrl_state == False:
@@ -383,81 +476,86 @@ class PIMSLO(threading.Thread):
         self.brightness_button.hide()
         self.wifi_status_button.hide()
 
-        if hasattr(self, 'sync_title'):
-            self.sync_title.show()
-            self.usb_btn.show()
-            self.rclone_btn.show()
-            self.close_sync_btn.show()
-            self.box1.show()
-            self.box2.show()
-            self.box3.show()
-            self.clear_btn_1.show()
-            self.clear_btn_2.show()
-            self.clear_btn_3.show()
-            self.clear_btn_4.show()
-            self.clear_btn_5.show()
-        else:
-            self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
-                                  1, 1], width=10, height=2)
-            self.clear_btn_2 = PushButton(self.top_menu, text="", grid=[
-                                    2, 1], width=10, height=2)
-            self.clear_btn_3 = PushButton(self.top_menu, text="", grid=[
-                                    3, 1], width=15, height=2)
-            self.clear_btn_4 = PushButton(self.top_menu, text="", grid=[
-                4, 1], width=15, height=2)
-            self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
-                                    5, 1], width=12, height=2)
-            
-            self.sync_title = PushButton(self.side_buttons, text="SYNC", grid=[
-                                    1, 0], width=10, height=4)
-            self.sync_title.text_color = "white"
+        self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
+                                1, 1], width=10, height=2)
+        self.clear_btn_2 = PushButton(self.top_menu, text="", grid=[
+                                2, 1], width=10, height=2)
+        self.clear_btn_3 = PushButton(self.top_menu, text="", grid=[
+                                3, 1], width=15, height=2)
+        self.clear_btn_4 = PushButton(self.top_menu, text="", grid=[
+            4, 1], width=15, height=2)
+        self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
+                                5, 1], width=12, height=2)
+        
+        gif_count = len(glob.glob(os.path.join(
+            self.video_final_dir, "**", "*.gif"), recursive=True))
+        mp4_count = len(glob.glob(os.path.join(
+            self.video_final_dir, "**", "*.mp4"), recursive=True))
+        self.file_count = str(gif_count + mp4_count)
+        
+        self.sync_title = PushButton(self.side_buttons, text="SYNC", grid=[
+                                1, 0], width=10, height=4)
+        self.sync_title.text_color = "white"
+        
+        self.box1 = Box(self.side_buttons, layout="grid", 
+                        grid=[0, 0])
+        self.box2 = Box(self.side_buttons, layout="grid",
+                        grid=[0, 1])
+        self.box3 = Box(self.side_buttons, layout="grid",
+                        grid=[0, 2])
+        
+        self.detail_text = Text(self.box1, text=self.file_count + " total items to Sync", grid=[
+            0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
+        self.detail_text.text_color = "black"
+        
+        if(self.file_count != "0"):
             self.usb_btn = PushButton(self.side_buttons, text="USB", grid=[
                 1, 1], width=10, height=5, command=self.sync_usb)
             self.usb_btn.text_color = "white"
             self.rclone_btn = PushButton(self.side_buttons, text="Rclone", grid=[
                                     1, 2], width=10, height=5, command=self.sync_rclone)
             self.rclone_btn.text_color = "white"
-            self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
-                1, 3], width=10, height=3, command=self.close_sync)
-            self.close_sync_btn.text_color = "white"
-            
-            gif_count = len(glob.glob(os.path.join(self.video_final_dir, "**", "*.gif"), recursive=True))
-            mp4_count = len(glob.glob(os.path.join(self.video_final_dir, "**", "*.mp4"), recursive=True))
-            file_count = str(gif_count + mp4_count)
-            
-            self.box1 = Box(self.side_buttons, layout="grid", 
-                            grid=[0, 0])
-            self.box2 = Box(self.side_buttons, layout="grid",
-                            grid=[0, 1])
-            self.box3 = Box(self.side_buttons, layout="grid",
-                            grid=[0, 2])
-            
-            self.detail_text = Text(self.box1, text=file_count + " total items to Sync", grid=[
-                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
-            self.detail_text.text_color = "black"
             
             self.usb_text = Text(self.box2, text="Sync PIMSLO with connected USB", grid=[
-                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
             self.usb_text.text_color = "black"
             
             self.rclone_text = Text(self.box3, text="Sync PIMSLO to Google Drive", grid=[
-                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
             self.rclone_text.text_color = "black"
+        else:
+            self.usb_btn = PushButton(self.side_buttons, text="", grid=[
+                1, 1], width=10, height=5)
+            self.usb_btn.text_color = "white"
+            self.rclone_btn = PushButton(self.side_buttons, text="", grid=[
+                                    1, 2], width=10, height=5)
+            self.rclone_btn.text_color = "white"
+            self.usb_text = Text(self.box2, text="Add Photos to Enable Sync", grid=[
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+            self.usb_text.text_color = "black"
+            
+            self.rclone_text = Text(self.box3, text="Add Photos to Enable Sync", grid=[
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+            self.rclone_text.text_color = "black"
+        self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
+                1, 3], width=10, height=3, command=self.close_sync)
+        self.close_sync_btn.text_color = "white"
+                
 
     def close_sync(self):
         # Destroy the settings window
-        self.sync_title.hide()
-        self.usb_btn.hide()
-        self.rclone_btn.hide()
-        self.close_sync_btn.hide()
-        self.box1.hide()
-        self.box2.hide()
-        self.box3.hide()
-        self.clear_btn_1.hide()
-        self.clear_btn_2.hide()
-        self.clear_btn_3.hide()
-        self.clear_btn_4.hide()
-        self.clear_btn_5.hide()
+        self.sync_title.destroy()
+        self.usb_btn.destroy()
+        self.rclone_btn.destroy()
+        self.close_sync_btn.destroy()
+        self.box1.destroy()
+        self.box2.destroy()
+        self.box3.destroy()
+        self.clear_btn_1.destroy()
+        self.clear_btn_2.destroy()
+        self.clear_btn_3.destroy()
+        self.clear_btn_4.destroy()
+        self.clear_btn_5.destroy()
         
         self.button_1.show()
         self.button_2.show()
@@ -723,8 +821,8 @@ class PIMSLO(threading.Thread):
             self.aspect_options.hide()
     
     def aspect_ratio_settings(self):
-        self.aspect_ratio_selected = self.aspect_options.value
-        self.aspect_options.selected = self.aspect_ratio_selected
+        config["aspect_ratio"]= self.aspect_options.value
+        self.aspect_options.selected = config["aspect_ratio"]
         self.aspect_ratio_text.value = f"Aspect Ratio: {self.aspect_options.value_text}"
         return
 
@@ -741,7 +839,7 @@ class PIMSLO(threading.Thread):
                                           0, 0], size=20, font="Arial", color="white", bg="black", align="top")
             self.aspect_ratio_text.text_color = "white"
             self.aspect_options = ButtonGroup(self.aspect_ratio_box, options=["16:9","4:3","3:2", "5:4","7:5","1:1"], grid=[
-                                                1, 1], selected=self.aspect_ratio_selected, horizontal=True, command=self.aspect_ratio_settings, align="left")
+                1, 1], selected=config["aspect_ratio"], horizontal=True, command=self.aspect_ratio_settings, align="left")
             self.aspect_options.text_size = 15
             self.aspect_ratio_text.value = f"Aspect Ratio: {self.aspect_options.value_text}"
             self.aspect_options.text_color = "white"
@@ -759,9 +857,9 @@ class PIMSLO(threading.Thread):
             self.resolution_text = Text(self.resolution_box, text="Resolution", grid=[
                                         0, 0], size=20, font="Arial", color="white", bg="black", align="top")
             # Resolution ButtonGroup Options
-            if self.resolution[1] == 1080:
+            if config["resolution"][1] == 1080:
                 self.res_option = "1080p"
-            elif self.resolution[1] == 720:
+            elif config["resolution"][1] == 720:
                 self.res_option = "720p"
             else:
                 self.res_option = "1080p"
@@ -789,7 +887,7 @@ class PIMSLO(threading.Thread):
             self.loop_count_minus_btn = PushButton(self.loop_box, text="-", grid=[0,1], width="fill", command=self.decrease_loop_count, align="left")
             self.loop_count_minus_btn.text_color = "black"
             self.loop_count_minus_btn.bg = "white"
-            self.loop_count_label = Text(self.loop_box, text="  " + str(self.loop_count) + "  ", grid=[1,1], size=18, font="Arial", color="white", bg="black", align="left")
+            self.loop_count_label = Text(self.loop_box, text="  " + str(config["loop_count"]) + "  ", grid=[1,1], size=18, font="Arial", color="white", bg="black", align="left")
             self.loop_count_label.text_color = "white"
             self.loop_count_plus_btn = PushButton(
                 self.loop_box, text="+", grid=[1, 2], width="fill", command=self.increase_loop_count, align="left")
@@ -814,7 +912,7 @@ class PIMSLO(threading.Thread):
                 self.framerate_box, text="-", grid=[0, 1], width="fill", command=self.decrease_framerate, align="left")
             self.framerate_minus_btn.text_color = "black"
             self.framerate_minus_btn.bg = "white"
-            self.framerate_label = Text(self.framerate_box, text="  "+str(self.pic_framerate) + "  ", grid=[
+            self.framerate_label = Text(self.framerate_box, text="  "+str(config["gif_framerate"]) + "  ", grid=[
                                         1, 1], size=18, font="Arial", color="white", bg="black", align="left")
             self.framerate_label.text_color = "white"
             self.framerate_plus_btn = PushButton(
@@ -835,12 +933,12 @@ class PIMSLO(threading.Thread):
                 0, 0], size=20, font="Arial", color="white", bg="black")
             self.format_text.text_color = "white"
             # Resolution ButtonGroup Options
-            if self.format == "gif":
+            if config["format"] == "gif":
                 self.format_option = "gif"
-            elif self.format == "mp4":
+            elif config["format"] == "mp4":
                 self.format_option = "mp4"
             else:
-                self.format_option = "1080p"
+                self.format_option = "gif"
             self.format_options = ButtonGroup(self.format_box, options=["gif", "mp4"], grid=[
                 1, 9], selected=self.format_option, horizontal=True, command=self.format_settings)
             self.format_options.text_size = 16
@@ -900,6 +998,8 @@ class PIMSLO(threading.Thread):
         self.wifi_status_button.show()
         self.interrupt = False
         self.image_config = True
+
+        save_file(PIMSLO_CONFIG_FILE, config)
     
     def delete_all_files(self):
         rm_command = "rm -rf " + self.video_final_dir + "/*"
@@ -1116,7 +1216,7 @@ class PIMSLO(threading.Thread):
                 1, 1], width=10, height=2)
             self.about_btn.text_color = "white"
             self.reset_btn = PushButton(self.side_buttons, text="Reset", grid=[
-                1, 2], width=10, height=2)
+                1, 2], width=10, height=2, command=self.reset_config)
             self.reset_btn.text_color = "white"
             self.restart_btn = PushButton(self.side_buttons, text="Restart", grid=[
                 1, 3], width=10, height=2, command=self.restart_app)
@@ -1192,22 +1292,22 @@ class PIMSLO(threading.Thread):
         
     # This can be outside of the main function
     def decrease_framerate(self):
-        if self.pic_framerate > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
-            self.pic_framerate -= 1
-            self.framerate_label.value = "  " + str(self.pic_framerate) + "  "
+        if config["gif_framerate"] > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
+            config["gif_framerate"] -= 1
+            self.framerate_label.value = "  " + str(config["gif_framerate"]) + "  "
 
     def increase_framerate(self):
-        self.pic_framerate += 1
-        self.framerate_label.value = "  " + str(self.pic_framerate) + "  "
+        config["gif_framerate"] += 1
+        self.framerate_label.value = "  " + str(config["gif_framerate"]) + "  "
 
     def decrease_loop_count(self):
-        if self.loop_count > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
-            self.loop_count -= 1
-            self.loop_count_label.value = "  " + str(self.loop_count) + "  "
+        if config["loop_count"] > 1:  # Ensuring it doesn't go below 1 or whatever minimum you like
+            config["loop_count"] -= 1
+            self.loop_count_label.value = "  " + str(config["loop_count"]) + "  "
 
     def increase_loop_count(self):
-        self.loop_count += 1
-        self.loop_count_label.value = "  " + str(self.loop_count)+ "  "
+        config["loop_count"] += 1
+        self.loop_count_label.value = "  " + str(config["loop_count"])+ "  "
 
     def wifi_check(self):
         while True:
@@ -1273,9 +1373,9 @@ class PIMSLO(threading.Thread):
 
     def format_settings(self):
         if self.format_options.value == "gif":
-            self.format = "gif"
+            config["format"] = "gif"
         elif self.format_options.value == "mp4":
-            self.format = "mp4"
+            config["format"] = "mp4"
         else:
             # Handle invalid option here
             pass
@@ -1285,9 +1385,9 @@ class PIMSLO(threading.Thread):
     def resolution_settings(self):
         self.resolution_options.value = self.res_option
         if self.resolution_options.value == "1080p":
-            self.resolution = (1920, 1080)
+            config["resolution"] = [1920, 1080]
         elif self.resolution_options.value == "720p":
-            self.resolution = (1280, 720)
+            config["resolution"] = [1280, 720]
         else:
             # Handle invalid option here
             pass
@@ -1343,19 +1443,19 @@ class PIMSLO(threading.Thread):
         
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
-        try:
+        if hasattr(self, 'upload_window'):
             self.upload_window.show()
-        except AttributeError:
-            self.upload_window = Window(self.app, bg="black", height=480,
-                                   width=480, layout="grid", title="Upload Images(s)")
-        self.upload_window.tk.attributes("-fullscreen", True)
-        Text(self.upload_window, color="white", grid=[
-            0, 0], text="  Uploading Images", size=40)
-        
-        self.upload_window.show()
-        self.upload_window.update()
-        
-        time.sleep(1)
+        else:
+            self.upload_window = Window(self.app, bg="black", height="480",
+                                   width="480", layout="grid", title="Upload Images(s)")
+            self.upload_window.tk.attributes("-fullscreen", True)
+            Text(self.upload_window, color="white", grid=[
+                0, 0], text="  Uploading Images", size=40, width="fill", height="fill", align="top")
+            
+            self.upload_window.show()
+            self.upload_window.update()
+            
+            time.sleep(1)
         
         print("(sync_rclone)Checking for Internet Connection")
         try:
@@ -1365,16 +1465,16 @@ class PIMSLO(threading.Thread):
         except:
             print("(sync_rclone)No Internet Connection Found")
             update_error_text = Text(self.upload_window, color="red", grid=[
-                0, 5], text="ERROR:No Internet Connection", size=22)
+                0, 5], text="ERROR:No Internet Connection", size=22, width="fill", height="fill", align="top")
             self.upload_window.update()
             self.wifi_error = True
             time.sleep(1)
             update_error_text2 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Connect via config server & try again", size=20)
+                0, 6], text="Connect via config server & try again", size=20, width="fill", height="fill", align="top")
             self.upload_window.update()
             time.sleep(2)
             update_error_text3 = Text(self.upload_window, color="white", grid=[
-                0, 7], text="Returning to Main Window", size=22)
+                0, 7], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
             self.upload_window.update()
             time.sleep(2)
             print("(sync_rclone)Hiding Upload Window")
@@ -1389,7 +1489,7 @@ class PIMSLO(threading.Thread):
         time.sleep(1)
         
         update_text = Text(self.upload_window, color="white", grid=[
-            0, 4], text="Uploading, please wait", size=20)
+            0, 4], text="Uploading, please wait...", size=20, width="fill", height="fill", align="top")
         self.upload_window.update()
 
         # Check to see if drive is mounted
@@ -1404,22 +1504,47 @@ class PIMSLO(threading.Thread):
                     ) + str(self.drive_location) + date_str + "/"
             print("Upload Image(s) Command: " +
                 upload_recording_command)
+            update_text.hide()
+            status_text = Text(self.upload_window, color="white", grid=[0, 4], text="", size=20, width="fill", height="fill", align="top")
+            status_text.text_color = "white"
+            error_text = Text(self.upload_window, color="red", grid=[
+                              0, 5], text="", size=22, width="fill", height="fill", align="top")
+            error_text.text_color = "red"
             upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
-                                    self.video_final_dir,  str(self.drive_location) + date_str + "/"])
+                                      self.video_final_dir,  str(self.drive_location) + date_str + "/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            # Process output in real-time
+            for line in iter(upload_recording.stdout.readline, ""):
+                print(line, end='')  # Optionally print rsync output to console
+
+                match_current_file = re.search(r'(?<=\b)\d+(?=%)', line)
+
+                if match_current_file:
+                    current_file = int(match_current_file.group())
+                    status_text.value = f"Uploading file {current_file}/{self.file_count}"
+                    self.upload_window.update()
+                    self.upload_window.show()
+
+            # Handle errors
+            error_message = upload_recording.stderr.read()
+            if error_message:
+                print("Error:", error_message)
+                error_text.value = f"ERROR: {error_message}"
+                self.upload_window.update()
+                self.upload_window.show()
             upload_recording.wait()
             time.sleep(2)
         else:
             print("No Drive Mounted, Please Mount Drive")
             update_error_text = Text(self.upload_window, color="red", grid=[
-                0, 5], text="ERROR:No Drive Mounted", size=22)
+                0, 5], text="ERROR:No Drive Mounted", size=22, width="fill", height="fill", align="top")
             self.upload_window.update()
             time.sleep(1)
             update_error_text2 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Fix via config server and try again", size=20)
+                0, 6], text="Fix via config server and try again", size=20, width="fill", height="fill", align="top")
             self.upload_window.update()
             time.sleep(1)
             update_error_text3 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Returning to Main Window", size=22)
+                0, 6], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
             self.upload_window.update()
             time.sleep(2)
             print("Hiding Upload Window")
@@ -1431,12 +1556,14 @@ class PIMSLO(threading.Thread):
             self.interrupt = False
             return
 
+        status_text.hide()
+        error_text.hide()
         update_text2 = Text(self.upload_window, color="green", grid=[
-            0, 5], text="Upload Finished!", size=24)
+            0, 5], text="Upload Finished!", size=24, width="fill", height="fill", align="top")
         self.upload_window.update()
         time.sleep(1)
         update_text3 = Text(self.upload_window, color="white", grid=[
-            0, 6], text="Returning to Main Window", size=22)
+            0, 6], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
         self.upload_window.update()
         time.sleep(2)
         update_text.hide()
@@ -1445,7 +1572,6 @@ class PIMSLO(threading.Thread):
         print("Hiding Upload Window")
         self.upload_window.hide()
         return
-        
 
     def update_battery_text(self):
         time.sleep(5)
@@ -1469,26 +1595,17 @@ class PIMSLO(threading.Thread):
             self.wifi_error = False
             print("Wifi Connected!")
         except IndexError:
-            IP_ADDR = "192.168.1.1"
-            self.gateway = "192.168.1.1"
-            self.ssid = "PIMSLO"
-            self.host = socket.gethostname()
             self.wifi_error = True
             print("Wifi Issues, Reset WIFI with Access Point")
 
     def pic_preview(self):
         while(True):
-            self.setup_directories()
-            error = False
-            time.sleep(0.25)
-            self.pic_path = os.path.join(self.pic_dir, "captured.png")
-            print("(pic_preview)", self.pic_path)
             picam2 = Picamera2()
             window_height = 350
             window_width = 630
             picam2.start_preview(Preview.QTGL, x=30, y=120,
                                  width=window_width, height=window_height)
-            preview_config = picam2.create_preview_configuration(main={"size": (self.resolution[0], self.resolution[1])})
+            preview_config = picam2.create_preview_configuration(main={"size": (config["resolution"][0], config["resolution"][1])})
             preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
             picam2.configure(preview_config)
             picam2.start()
@@ -1497,7 +1614,6 @@ class PIMSLO(threading.Thread):
             time.sleep(1)
             # Command to get the window ID
             get_window_id_command = ['xdotool', 'search', '--name', 'QtGlPreview']
-
             self.window_id = get_window_id(get_window_id_command)
             print("(pic_preview) WindowID", self.window_id)
             # Check if window ID was found
@@ -1513,6 +1629,11 @@ class PIMSLO(threading.Thread):
                 print("(pic_preview) Window ID not found")
             
             while(1):
+                self.setup_directories()
+                error = False
+                time.sleep(0.25)
+                self.pic_path = os.path.join(self.pic_dir, "captured.png")
+                print("(pic_preview)", self.pic_path)
                 self.previous_value = abs(int(self.encoder.position))
                 count = 0
                 while(self.rotary_encoder_full_revolution() == False):
@@ -1688,7 +1809,7 @@ class PIMSLO(threading.Thread):
         print("(record_video) Starting Recording")
 
         self.video_process = subprocess.Popen(
-            'libcamera-vid -t 0 --inline --intra ' + str(self.framerate) + " --framerate " + str(self.framerate) + ' --vflip --width ' + str(self.resolution[0]) +' --height ' + str(self.resolution[1]) +' -o' + self.video_combined_path + ' --qt-preview',
+            'libcamera-vid -t 0 --inline --intra ' + str(config["vid_framerate"]) + " --framerate " + str(config["vid_framerate"]) + ' --vflip --width ' + str(config["resolution"][0]) +' --height ' + str(config["resolution"][1]) +' -o' + self.video_combined_path + ' --qt-preview',
             shell=True)
         self.red_led_on()
         self.recording = True
@@ -1719,7 +1840,7 @@ class PIMSLO(threading.Thread):
             frame_dir = os.path.join(self.pic_dir, f"{video_name}_frames")
             os.makedirs(frame_dir, exist_ok=True)
             print("extracting frames")
-            subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps={self.framerate}" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -i {video_path} -vf "fps={config["vid_framerate"]}" {os.path.join(frame_dir, "frame%04d.png")}', shell=True)
             time.sleep(1)
 
     def reorder_and_combine_frames(self, video_names):
@@ -1741,7 +1862,7 @@ class PIMSLO(threading.Thread):
                     f.write(f"file '{frame}'\n")
             print("(reorder_and_combine_frames)Making Final Video")
             final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
-            subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(self.framerate)}" -y {final_video_path}', shell=True)
+            subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(config["vid_framerate"])}" -y {final_video_path}', shell=True)
             # TODO: Create a Low Quality Preview GIF using the MP4
             # Return that, so the user can see what they did
             self.usb_path = check_usb_drives()
@@ -1967,24 +2088,24 @@ class PIMSLO(threading.Thread):
 
         # Create a gif from the pictures
         self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
-        if self.aspect_ratio_selected == "16:9":
+        if config["aspect_ratio"]== "16:9":
             crop_filter = "crop='ih*16/9:ih'"
-        elif self.aspect_ratio_selected == "4:3":
+        elif config["aspect_ratio"]== "4:3":
             crop_filter = "crop='ih*4/3:ih'"
-        elif self.aspect_ratio_selected == "3:2":
+        elif config["aspect_ratio"]== "3:2":
             crop_filter = "crop='ih*3/2:ih'"
-        elif self.aspect_ratio_selected == "5:4":
+        elif config["aspect_ratio"]== "5:4":
             crop_filter = "crop='ih*5/4:ih'"
-        elif self.aspect_ratio_selected == "7:5":
+        elif config["aspect_ratio"]== "7:5":
             crop_filter = "crop='ih*7/5:ih'"
-        elif self.aspect_ratio_selected == "2:1":
+        elif config["aspect_ratio"]== "2:1":
             crop_filter = "crop='ih*2:ih'"
-        elif self.aspect_ratio_selected == "1:1":
+        elif config["aspect_ratio"]== "1:1":
             crop_filter = "crop='ih:ih'"
         else:
             raise ValueError("Unsupported aspect ratio")
 
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r {self.pic_framerate} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "{crop_filter},fps={self.pic_framerate}" -y -c:v gif -loop {self.loop_count} {self.gif_path}'
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "{crop_filter},fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
         time.sleep(0.1)
