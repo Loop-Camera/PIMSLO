@@ -218,7 +218,7 @@ class PIMSLO(threading.Thread):
         self.sharpness_state = False
         self.photo = False
         self.wifi_status = False
-        
+        self.shutter = False
         
         # Initialize GPIOs and peripherals
         self.setup_gpio()
@@ -331,7 +331,7 @@ class PIMSLO(threading.Thread):
         # Side buttons (Color, Blank, Random, Gallery, Settings)
         self.side_buttons = Box(self.app, align="right", layout="grid")
         
-        self.button_1 = PushButton(self.side_buttons, image="./assets/imgs/red-0.png", grid=[
+        self.button_1 = PushButton(self.side_buttons, image="./assets/imgs/red-0.png", command=self.shutter_enable, grid=[
                                     1, 0], width=10, height=2)
         self.button_1.text_color = "white"
         self.button_2 = PushButton(self.side_buttons, text="Color", command=self.color_btn_function, grid=[1, 1], width=10, height=2)
@@ -346,18 +346,36 @@ class PIMSLO(threading.Thread):
                                    command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
         self.button_6.text_color = "white"
 
-    def color_btn_function(self):
-        print("(initialize_color_settings) Initialize Color Settings")
-        with interrupt_lock:
-            self.interrupt = True
-            self.color_window = True
+    def show_buttons(self):
+        self.button_1.show()
+        self.button_2.show()
+        self.button_3.show()
+        self.button_4.show()
+        self.button_5.show()
+        self.button_6.show()
         
+    def hide_buttons(self):
         self.button_1.hide()
         self.button_2.hide()
         self.button_3.hide()
         self.button_4.hide()
         self.button_5.hide()
         self.button_6.hide()
+        
+    def shutter_enable(self):
+        with interrupt_lock:
+            self.interrupt = True
+            self.shutter = True
+        self.button_1.image = "./assets/imgs/red-100.png"      
+        self.interrupt = False
+        
+    def color_btn_function(self):
+        print("(initialize_color_settings) Initialize Color Settings")
+        with interrupt_lock:
+            self.interrupt = True
+            self.color_window = True
+        
+        self.hide_buttons()
         
         if hasattr(self, 'saturation_checkbox'):
             self.title.show()
@@ -447,12 +465,7 @@ class PIMSLO(threading.Thread):
         self.contrast_slider.hide()
         self.sharpness_slider.hide()
         
-        self.button_1.show()
-        self.button_2.show()
-        self.button_3.show()
-        self.button_4.show()
-        self.button_5.show()
-        self.button_6.show()
+        self.show_buttons()
         self.interrupt = False
         self.color_window = False
     
@@ -463,12 +476,7 @@ class PIMSLO(threading.Thread):
             self.interrupt = True
             self.sync = True
 
-        self.button_1.hide()
-        self.button_2.hide()
-        self.button_3.hide()
-        self.button_4.hide()
-        self.button_5.hide()
-        self.button_6.hide()
+        self.hide_buttons()
         
         self.photo_button.hide()
         self.video_button.hide()
@@ -557,12 +565,7 @@ class PIMSLO(threading.Thread):
         self.clear_btn_4.destroy()
         self.clear_btn_5.destroy()
         
-        self.button_1.show()
-        self.button_2.show()
-        self.button_3.show()
-        self.button_4.show()
-        self.button_5.show()
-        self.button_6.show()
+        self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
         self.analog_gain_button.show()
@@ -576,12 +579,7 @@ class PIMSLO(threading.Thread):
             self.interrupt = True
             self.gallery = True
             
-        self.button_1.hide()
-        self.button_2.hide()
-        self.button_3.hide()
-        self.button_4.hide()
-        self.button_5.hide()
-        self.button_6.hide()
+        self.hide_buttons()
         
         self.photo_button.hide()
         self.video_button.hide()
@@ -693,12 +691,7 @@ class PIMSLO(threading.Thread):
         self.clear_btn_5.hide()
         
         # Destroy the gallery window
-        self.button_1.show()
-        self.button_2.show()
-        self.button_3.show()
-        self.button_4.show()
-        self.button_5.show()
-        self.button_6.show()
+        self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
         self.analog_gain_button.show()
@@ -712,12 +705,7 @@ class PIMSLO(threading.Thread):
             self.interrupt = True
             self.image_config = True
 
-        self.button_1.hide()
-        self.button_2.hide()
-        self.button_3.hide()
-        self.button_4.hide()
-        self.button_5.hide()
-        self.button_6.hide()
+        self.hide_buttons()
 
         self.photo_button.hide()
         self.video_button.hide()
@@ -985,12 +973,7 @@ class PIMSLO(threading.Thread):
             self.aspect_options.hide()
         self.update_button_styles(self.image_config_title)
 
-        self.button_1.show()
-        self.button_2.show()
-        self.button_3.show()
-        self.button_4.show()
-        self.button_5.show()
-        self.button_6.show()
+        self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
         self.analog_gain_button.show()
@@ -1172,12 +1155,7 @@ class PIMSLO(threading.Thread):
             self.interrupt = True
             self.settings = True
             
-        self.button_1.hide()
-        self.button_2.hide()
-        self.button_3.hide()
-        self.button_4.hide()
-        self.button_5.hide()
-        self.button_6.hide()
+        self.hide_buttons()
         
         self.photo_button.hide()
         self.video_button.hide()
@@ -1280,12 +1258,7 @@ class PIMSLO(threading.Thread):
             self.wifi_window = None
         
         # Destroy the gallery window
-        self.button_1.show()
-        self.button_2.show()
-        self.button_3.show()
-        self.button_4.show()
-        self.button_5.show()
-        self.button_6.show()
+        self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
         self.analog_gain_button.show()
@@ -1635,6 +1608,8 @@ class PIMSLO(threading.Thread):
             while(1):
                 self.setup_directories()
                 self.button_1.image = "./assets/imgs/red-0.png"
+                self.button_1.command = lambda: self.shutter_enable
+                self.shutter = False
                 error = False
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
@@ -1705,7 +1680,7 @@ class PIMSLO(threading.Thread):
                     elif error == False:
                         print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
                         error = True
-                self.button_1.update_command(None)
+                self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
                 picam2.autofocus_cycle()
                 self.button_1.image = "./assets/imgs/white-100.png"
@@ -1921,8 +1896,11 @@ class PIMSLO(threading.Thread):
                 self.video_process = None
                 print("(process_video) Allow time for video to finish encoding")
                 break
-        self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
-        self.processing_window.tk.attributes("-fullscreen", True)
+        # Create the main camera preview area
+        self.processing_window = Box(self.app, layout="grid",
+                                width="fill", height="fill", align="left")
+        # self.processing_window = Window(self.app, bg="black", width=800, height=480, layout="grid", title="Processing")
+        # self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
         self.green_led_on(0.1)
@@ -1958,51 +1936,53 @@ class PIMSLO(threading.Thread):
             return
         with interrupt_lock:
             self.interrupt = True
-        self.processing_window = Window(self.app, bg="black", layout="grid", title="Processing")
-        self.processing_window.tk.attributes("-fullscreen", True)
-        self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
-        step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
+        self.hide_buttons()
+
+        step_text = Text(self.preview_area, color="white", text="Processing", size=18, grid=[1,1])
+        step_text.text_color = "white"
         self.green_led_on(0.1)
         # copy the original picture to the self.originals_dir
         self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
         print("(crop_picture) Copied original picture to originals directory")
         # show the original picture for 3 seconds
-        step_text.value = "ORIG: " + self.original_pic_path
-        Picture(self.processing_window, image=self.original_pic_path, grid=[0,2], width=600, height=400)
-        self.processing_window.update()
-        self.processing_window.show()
+        # step_text.value = "ORIG: " + self.original_pic_path
+        self.preview_picture = Picture(
+            self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
+        self.preview_picture.update()
+        self.preview_picture.show()
         print("(process_picture) Cropping Picture And Extracting Frames")
-        step_text.value = "Cropping picture and extrating frames..."
-        self.processing_window.update()
-        self.processing_window.show()
+        step_text.value = "Cropping picture and Extrating frames..."
+        self.preview_picture.update()
+        self.preview_picture.show()
         # Crop the picture
         self.crop_picture(self.pic_path)
         self.green_led_on(0.3)
         print("(process_picture) Creating GIF")
         step_text.value = "Creating GIF..."
-        self.processing_window.update()
-        self.processing_window.show()
+        self.preview_picture.update()
+        self.preview_picture.show()
         self.create_gif()
         self.green_led_on(0.8)
         # show the newly created GIF on the screen
-        step_text.value = "GIF: " + self.gif_path
-        Picture(self.processing_window, image=self.gif_path, grid=[0,2], width=600, height=400)
+        # step_text.value = "GIF: " + self.gif_path
+        self.preview_picture.image = self.gif_path
         
         start_time = time.time()
 
         while time.time() - start_time < 5:
-            self.processing_window.update()
-            self.processing_window.show()
+            self.preview_area.update()
+            self.preview_area.show()
             time.sleep(0.15)  # sleep for a short time to prevent high CPU usage
         
         # cleanup old files and setup new directories
-        self.processing_window.update()
-        self.processing_window.show()
+        self.preview_area.update()
+        self.preview_area.show()
         # self.cleanup()
         self.led_off()
-        self.processing_window.destroy()
+        self.preview_picture.hide()
         print("(process_picture)Cleanup and return to main menu")
         self.interrupt = False
+        self.show_buttons()
         
     def update_image(self, current_value, previous_value):
         # Calculate the change in the encoder value
@@ -2083,7 +2063,7 @@ class PIMSLO(threading.Thread):
                 self.previous_value = current_value
                 self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif (current_value > self.previous_value + 16 ) or (current_value < self.previous_value - 16 ):
+            elif ((current_value > self.previous_value + 16 ) or (current_value < self.previous_value - 16 )) or self.shutter or self.is_button_pressed() :
                 self.button_1.image = "./assets/imgs/red-100.png"
                 return True
             else:
