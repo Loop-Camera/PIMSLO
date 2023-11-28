@@ -10,7 +10,7 @@ import re
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities, Slider, CheckBox
+from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities, Slider, CheckBox, yesno
 from os import popen, path
 import socket
 import urllib.request
@@ -331,8 +331,8 @@ class PIMSLO(threading.Thread):
         # Side buttons (Color, Blank, Random, Gallery, Settings)
         self.side_buttons = Box(self.app, align="right", layout="grid")
         
-        self.button_1 = PushButton(self.side_buttons, text="| | |", grid=[
-                                  1, 0], width=10, height=2)
+        self.button_1 = PushButton(self.side_buttons, image="./assets/imgs/red-0.png", grid=[
+                                    1, 0], width=10, height=2)
         self.button_1.text_color = "white"
         self.button_2 = PushButton(self.side_buttons, text="Color", command=self.color_btn_function, grid=[1, 1], width=10, height=2)
         self.button_2.text_color = "white"
@@ -395,19 +395,19 @@ class PIMSLO(threading.Thread):
             
             self.saturation_slider = Slider(
                 self.side_buttons, start=0, end=32, grid=[0, 1], align="left", visible=False, width=200, height=40)
-            self.saturation_slider.value = 0  # setting a default value
+            self.saturation_slider.value = 1  # setting a default value
             self.saturation_slider.text_color = "white"
             self.saturation_slider.bg = "black"
             
             self.contrast_slider = Slider(
                 self.side_buttons, start=0, end=32, grid=[0, 2], align="left", visible=False, width=200, height=40)
-            self.contrast_slider.value = 0  # setting a default value
+            self.contrast_slider.value = 1  # setting a default value
             self.contrast_slider.text_color = "white"
             self.contrast_slider.bg = "black"
 
             self.sharpness_slider = Slider(
                 self.side_buttons, start=0, end=16, grid=[0, 3], align="left", visible=False, width=200, height=40)
-            self.sharpness_slider.value = 0  # setting a default value
+            self.sharpness_slider.value = 1  # setting a default value
             self.sharpness_slider.text_color = "white"
             self.sharpness_slider.bg = "black"
 
@@ -627,7 +627,7 @@ class PIMSLO(threading.Thread):
                 1, 3], width=10, height=2, command=self.delete_file)
             self.delete_btn.text_color = "white"
             self.delete_all_btn = PushButton(self.side_buttons, text="Delete All", grid=[
-                                    1, 4], width=10, height=2, command=self.delete_all_files)
+                                    1, 4], width=10, height=2, command=self.confirm_delete)
             self.delete_all_btn.text_color = "white"
             self.close_gallery_btn = PushButton(self.side_buttons, text=" X ", grid=[
                 1, 5], width=10, height=2, command=self.close_gallery)
@@ -1000,7 +1000,11 @@ class PIMSLO(threading.Thread):
         self.image_config = True
 
         save_file(PIMSLO_CONFIG_FILE, config)
-    
+        
+    def confirm_delete(self):
+        if yesno("Confirm Delete", "Are you sure you want to delete all files?"):
+            self.delete_all_files()
+            
     def delete_all_files(self):
         rm_command = "rm -rf " + self.video_final_dir + "/*"
         subprocess.run(rm_command, shell=True, check=True)
@@ -1630,6 +1634,7 @@ class PIMSLO(threading.Thread):
             
             while(1):
                 self.setup_directories()
+                self.button_1.image = "./assets/imgs/red-0.png"
                 error = False
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
@@ -1702,9 +1707,9 @@ class PIMSLO(threading.Thread):
                         error = True
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
                 picam2.autofocus_cycle()
+                self.button_1.image = "./assets/imgs/white-100.png"
                 time.sleep(0.75)
                 picam2.capture_file(self.pic_path)
-                # picam2.close()
                 subprocess.Popen(
                     ['xdotool', 'windowminimize', self.window_id])
                 self.process_picture()
@@ -2053,14 +2058,17 @@ class PIMSLO(threading.Thread):
                     self.previous_value = current_value
                 return False
             if(current_value > self.previous_value + 280) or (current_value < self.previous_value - 280 ):
+                self.previous_value = current_value
+                self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             elif (current_value > self.previous_value + 16 ) or (current_value < self.previous_value - 16 ):
+                self.button_1.image = "./assets/imgs/red-100.png"
                 return True
             else:
                 return False
         except OSError as e:
             print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")
-            return False  # Or handle it in a way that makes sense for your application
+            return False
     
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections

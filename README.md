@@ -29,29 +29,12 @@ pm2 start reMix3D
 
 You can always run the application manually as well
 ```bash
-DISPLAY=:0 python3 /home/pi/reMix3D/reMix3D.py
+DISPLAY=:0 python3 /home/pi/pimslo/pimslo.py
 ```
 
 ## Various Features and ToDO list
-- Fine Tuning
-  - Pictures/GIFs
-    - Debug Raw Pictures, Manually arrange and format
   - Videos
-
-- Settings Screen
-  - Full Screen Text, Centered And Bigger Buttons 
-  - Continious Picture Mode Option
-
-- Upload to RClone Functionality
-
-- USB Storage Functionality
-  - Mount USB
-  - Detect in Settings
-  - Toggle Between USB only and SD Card and USB Storage
 
 - Continious Picture Mode
   - Take Multiple Pictures with "Flash White" Screen In Between Pictures
-  - When Rotary Encoder is Pressed in, Process All the Photos
-
-- Homescreen/GUI with 4 buttons
-  -  Images for each button
+  - When Rotary Encoder is Pressed in, Process All the Photos Taken
