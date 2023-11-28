@@ -1705,6 +1705,7 @@ class PIMSLO(threading.Thread):
                     elif error == False:
                         print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
                         error = True
+                self.button_1.update_command(None)
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
                 picam2.autofocus_cycle()
                 self.button_1.image = "./assets/imgs/white-100.png"
@@ -1992,7 +1993,7 @@ class PIMSLO(threading.Thread):
         while time.time() - start_time < 5:
             self.processing_window.update()
             self.processing_window.show()
-            time.sleep(0.25)  # sleep for a short time to prevent high CPU usage
+            time.sleep(0.15)  # sleep for a short time to prevent high CPU usage
         
         # cleanup old files and setup new directories
         self.processing_window.update()
@@ -2002,6 +2003,26 @@ class PIMSLO(threading.Thread):
         self.processing_window.destroy()
         print("(process_picture)Cleanup and return to main menu")
         self.interrupt = False
+        
+    def update_image(self, current_value, previous_value):
+        # Calculate the change in the encoder value
+        change_in_value = current_value - previous_value
+        
+        # Normalize the change to a full rotation of 16 notches
+        # If change_in_value is negative, it means rotation in the opposite direction
+        rotation_percentage = (abs(change_in_value) / 16) * 100
+        
+        # Ensure the rotation percentage is within the bounds of 0 to 100
+        rotation_percentage = max(0, min(100, rotation_percentage))
+        
+        # Calculate the corresponding image number, rounding to the nearest 10
+        image_number = int(round(rotation_percentage, -1))
+        
+        # Create the file path for the image
+        image_path = f"./assets/imgs/red-{image_number}.png"
+        
+        # Update the image displayed by the button
+        self.button_1.image = image_path
         
     def rotary_encoder_full_revolution(self):
         try:
@@ -2056,6 +2077,7 @@ class PIMSLO(threading.Thread):
                                 self.format_option = "mp4"
                             self.format_settings()
                     self.previous_value = current_value
+                    self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             if(current_value > self.previous_value + 280) or (current_value < self.previous_value - 280 ):
                 self.previous_value = current_value
@@ -2065,6 +2087,7 @@ class PIMSLO(threading.Thread):
                 self.button_1.image = "./assets/imgs/red-100.png"
                 return True
             else:
+                self.update_image(current_value, self.previous_value)
                 return False
         except OSError as e:
             print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")

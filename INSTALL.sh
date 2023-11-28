@@ -8,6 +8,7 @@ cp assets/background.jpg ~
 DISPLAY=:0 pcmanfm --set-wallpaper /home/pi/background.jpg
 
 # Configure Pimslo
+sudo mkdir -p /home/pi/.config/PIMSLO/
 sudo cp -rf config/pimslo.conf /home/pi/.config/pimslo.conf
 
 # Install Pisugar
