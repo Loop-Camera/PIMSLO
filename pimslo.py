@@ -1936,31 +1936,46 @@ class PIMSLO(threading.Thread):
             return
         with interrupt_lock:
             self.interrupt = True
+            
         self.hide_buttons()
+        self.photo_button.hide()
+        self.video_button.hide()
+        self.analog_gain_button.hide()
+        self.brightness_button.hide()
+        self.wifi_status_button.hide()
 
+        self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
+            1, 1], width=10, height=2)
+        self.clear_btn_2 = PushButton(self.top_menu, text="", grid=[
+            2, 1], width=10, height=2)
+        self.clear_btn_3 = PushButton(self.top_menu, text="", grid=[
+            3, 1], width=15, height=2)
+        self.clear_btn_4 = PushButton(self.top_menu, text="", grid=[
+            4, 1], width=15, height=2)
+        self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
+            5, 1], width=12, height=2)
+        
         step_text = Text(self.preview_area, color="white", text="Processing", size=18, grid=[1,1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
         # copy the original picture to the self.originals_dir
         self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
         print("(crop_picture) Copied original picture to originals directory")
-        # show the original picture for 3 seconds
-        # step_text.value = "ORIG: " + self.original_pic_path
         self.preview_picture = Picture(
             self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
-        self.preview_picture.update()
-        self.preview_picture.show()
+        self.preview_area.update()
+        # self.preview_area.show()
         print("(process_picture) Cropping Picture And Extracting Frames")
         step_text.value = "Cropping picture and Extrating frames..."
-        self.preview_picture.update()
-        self.preview_picture.show()
+        self.preview_area.update()
+        # self.preview_area.show()
         # Crop the picture
         self.crop_picture(self.pic_path)
         self.green_led_on(0.3)
         print("(process_picture) Creating GIF")
         step_text.value = "Creating GIF..."
-        self.preview_picture.update()
-        self.preview_picture.show()
+        self.preview_area.update()
+        # self.preview_area.show()
         self.create_gif()
         self.green_led_on(0.8)
         # show the newly created GIF on the screen
@@ -1971,18 +1986,21 @@ class PIMSLO(threading.Thread):
 
         while time.time() - start_time < 5:
             self.preview_area.update()
-            self.preview_area.show()
+            # self.preview_area.show()
             time.sleep(0.15)  # sleep for a short time to prevent high CPU usage
         
         # cleanup old files and setup new directories
-        self.preview_area.update()
-        self.preview_area.show()
+        print("(process_picture)Cleanup and return to main menu")
         # self.cleanup()
         self.led_off()
+        step_text.hide()
         self.preview_picture.hide()
-        print("(process_picture)Cleanup and return to main menu")
-        self.interrupt = False
         self.show_buttons()
+        self.photo_button.show()
+        self.video_button.show()
+        self.analog_gain_button.show()
+        self.brightness_button.show()
+        self.interrupt = False
         
     def update_image(self, current_value, previous_value):
         # Calculate the change in the encoder value
