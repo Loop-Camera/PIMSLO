@@ -28,7 +28,7 @@ echo "[DEBUG]:Install Rclone Config:"
 sudo mkdir -p /home/pi/.config/rclone/
 sudo cp -rf config/rclone.conf /home/pi/.config/rclone/
 
-# Remember to name it "MemoryDevice" also remember to not change the root directory of the mount point
+# Remember to name it "PIMSLO" also remember to not change the root directory of the mount point
 sudo install -m 644 *.service /etc/systemd/system/ 
 sudo systemctl start rclone-automount
 sudo systemctl enable rclone-automount

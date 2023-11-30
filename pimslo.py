@@ -60,7 +60,6 @@ def save_file(path, data):
 # Local Config File
 default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
-print(config)
 
 def extract_timestamp(filename):
     # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
@@ -334,7 +333,9 @@ class PIMSLO(threading.Thread):
         
         self.button_1 = PushButton(self.side_buttons, image="./assets/imgs/red-0.png", command=self.shutter_enable, grid=[
                                     1, 0], width=10, height=2)
-        self.button_1.text_color = "white"
+        
+        self.button_1.text_color = "black"
+        self.button_1.bg = "black"
         self.button_2 = PushButton(self.side_buttons, text="Color", command=self.color_btn_function, grid=[1, 1], width=10, height=2)
         self.button_2.text_color = "white"
         self.button_3 = PushButton(self.side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[1, 2], width=10, height=3)
@@ -367,7 +368,8 @@ class PIMSLO(threading.Thread):
         with interrupt_lock:
             self.interrupt = True
             self.shutter = True
-        self.button_1.image = "./assets/imgs/red-100.png"      
+        if(self.button_1.image != "./assets/imgs/red-100.png"):
+            self.button_1.image = "./assets/imgs/red-100.png"      
         self.interrupt = False
         
     def color_btn_function(self):
@@ -1083,15 +1085,17 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'preview_picture'):
             self.preview_picture.destroy()
 
-        # Check which preview exists, preferring gif over png
-        if os.path.exists(gif_preview):
+        # Function to check if file exists and is not empty
+        def file_exists_and_not_empty(file_path):
+            return os.path.exists(file_path)m and os.path.getsize(file_path) > 0
+
+        # Determine which preview to use
+        if file_exists_and_not_empty(gif_preview):
             preview_path = gif_preview
-        elif os.path.exists(png_preview):
+        elif file_exists_and_not_empty(png_preview):
             preview_path = png_preview
-        elif(os.path.getsize(self.video_final_dir + "/" + file_name ) == 0):
-            print("(show_preview)ERROR: File is Empty")
-            preview_path = None
         else:
+            print(f"(show_preview)ERROR: Preview file for {file_name} is missing or empty")
             preview_path = None
 
         if preview_path:
@@ -1608,6 +1612,7 @@ class PIMSLO(threading.Thread):
             
             while(1):
                 self.setup_directories()
+                # if(self.button_1.image != "./assets/imgs/red-0.png"):
                 self.button_1.image = "./assets/imgs/red-0.png"
                 self.button_1.command = lambda: self.shutter_enable
                 self.shutter = False
@@ -1959,34 +1964,30 @@ class PIMSLO(threading.Thread):
         step_text = Text(self.preview_area, color="white", text="Processing", size=18, grid=[1,1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
+        
         # copy the original picture to the self.originals_dir
         self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
         print("(crop_picture) Copied original picture to originals directory")
         self.preview_picture = Picture(
             self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
-        self.preview_area.update()
-        # self.preview_area.show()
+
         print("(process_picture) Cropping Picture And Extracting Frames")
-        step_text.value = "Cropping picture and Extrating frames..."
-        self.preview_area.update()
-        # self.preview_area.show()
+        step_text.value = "Extrating Frames:"
+
         # Crop the picture
         self.crop_picture(self.pic_path)
         self.green_led_on(0.3)
         print("(process_picture) Creating GIF")
-        step_text.value = "Creating GIF..."
-        self.preview_area.update()
-        # self.preview_area.show()
+        step_text.value = "        GIF:"
+
         self.create_gif()
         self.green_led_on(0.8)
         # show the newly created GIF on the screen
-        # step_text.value = "GIF: " + self.gif_path
         self.preview_picture.image = self.gif_path
         
         start_time = time.time()
 
-        while time.time() - start_time < 5:
-            self.preview_area.update()
+        while time.time() - start_time < 4:
             # self.preview_area.show()
             time.sleep(0.15)  # sleep for a short time to prevent high CPU usage
         
@@ -1996,11 +1997,17 @@ class PIMSLO(threading.Thread):
         self.led_off()
         step_text.hide()
         self.preview_picture.hide()
-        self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
         self.analog_gain_button.show()
         self.brightness_button.show()
+        self.wifi_status_button.show()
+        self.clear_btn_1.hide()
+        self.clear_btn_2.hide()
+        self.clear_btn_3.hide()
+        self.clear_btn_4.hide()
+        self.clear_btn_5.hide()
+        self.show_buttons()
         self.interrupt = False
         
     def update_image(self, current_value, previous_value):
@@ -2021,7 +2028,8 @@ class PIMSLO(threading.Thread):
         image_path = f"./assets/imgs/red-{image_number}.png"
         
         # Update the image displayed by the button
-        self.button_1.image = image_path
+        if(self.button_1.image != image_path):
+            self.button_1.image = image_path
         
     def rotary_encoder_full_revolution(self):
         try:
@@ -2076,14 +2084,17 @@ class PIMSLO(threading.Thread):
                                 self.format_option = "mp4"
                             self.format_settings()
                     self.previous_value = current_value
-                    self.button_1.image = "./assets/imgs/red-0.png"
+                    if(self.button_1.image != "./assets/imgs/red-0.png"):
+                        self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             if(current_value > self.previous_value + 280) or (current_value < self.previous_value - 280 ):
                 self.previous_value = current_value
-                self.button_1.image = "./assets/imgs/red-0.png"
+                if(self.button_1.image != "./assets/imgs/red-0.png"):
+                    self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             elif ((current_value > self.previous_value + 16 ) or (current_value < self.previous_value - 16 )) or self.shutter or self.is_button_pressed() :
-                self.button_1.image = "./assets/imgs/red-100.png"
+                if(self.button_1.image != "./assets/imgs/red-100.png"):
+                    self.button_1.image = "./assets/imgs/red-100.png"
                 return True
             else:
                 self.update_image(current_value, self.previous_value)
