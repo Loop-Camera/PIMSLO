@@ -1582,17 +1582,17 @@ class PIMSLO(threading.Thread):
 
     def pic_preview(self):
         while(True):
-            picam2 = Picamera2()
+            self.picam2 = Picamera2()
             window_height = 350
             window_width = 630
-            picam2.start_preview(Preview.QTGL, x=30, y=120,
+            self.picam2.start_preview(Preview.QTGL, x=30, y=120,
                                  width=window_width, height=window_height)
-            preview_config = picam2.create_preview_configuration(main={"size": (config["resolution"][0], config["resolution"][1])})
+            preview_config = self.picam2.create_preview_configuration(main={"size": (config["resolution"][0], config["resolution"][1])})
             preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
-            picam2.configure(preview_config)
-            picam2.start()
+            self.picam2.configure(preview_config)
+            self.picam2.start()
             self.red_led_on()
-            ctrls = Controls(picam2)
+            ctrls = Controls(self.picam2)
             time.sleep(1)
             # Command to get the window ID
             get_window_id_command = ['xdotool', 'search', '--name', 'QtGlPreview']
@@ -1630,7 +1630,7 @@ class PIMSLO(threading.Thread):
                         if not interrupted:
                             count = count + 1 
                             if (count == 6):
-                                picam2.autofocus_cycle()
+                                self.picam2.autofocus_cycle()
                                 count = 0
                             # Adjust the Size
                             subprocess.Popen(
@@ -1681,17 +1681,17 @@ class PIMSLO(threading.Thread):
                         else:
                             if hasattr(ctrls, 'Sharpness'):
                                 ctrls.Sharpness = 1
-                        picam2.set_controls(ctrls)
+                        self.picam2.set_controls(ctrls)
                         error = False
                     elif error == False:
                         print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
                         error = True
                 self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                picam2.autofocus_cycle()
-                self.button_1.image = "./assets/imgs/white-100.png"
-                time.sleep(0.75)
-                picam2.capture_file(self.pic_path)
+                # self.picam2.autofocus_cycle()
+                # self.button_1.image = "./assets/imgs/white-100.png"
+                # time.sleep(0.75)
+                self.picam2.capture_file(self.pic_path)
                 subprocess.Popen(
                     ['xdotool', 'windowminimize', self.window_id])
                 self.process_picture()
@@ -2029,6 +2029,7 @@ class PIMSLO(threading.Thread):
         
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
+            self.picam2.autofocus_cycle()
             self.button_1.image = image_path
         
     def rotary_encoder_full_revolution(self):
