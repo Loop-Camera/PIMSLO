@@ -58,7 +58,7 @@ def save_file(path, data):
         data = e
         
 # Local Config File
-default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
+default_config = read_file('/home/pi/.config/PIMSLO/pimslo.conf')
 config = default_config
 
 def extract_timestamp(filename):
