@@ -1948,19 +1948,31 @@ class PIMSLO(threading.Thread):
 
                 # Check if the captured.png file exists in this folder
                 if os.path.exists(pic_path):
-                    # Process the image
-                    self.crop_picture(pic_path)
-                    self.create_gif()
+                    # Check if the file is empty
+                    if os.path.getsize(pic_path) == 0:
+                        print(f"Empty file found and deleted: {pic_path}")
+                        os.remove(pic_path)
+                        shutil.rmtree(folder_path)
+                        print(f"(bulk_process)Deleted folder: {folder_path}")
+                    else:
+                        print(f"(bulk_process):captured.png found in {folder_path}")
+                        # Process the image
+                        self.crop_picture(pic_path)
+                        self.create_gif()
 
                     # Optionally delete the subfolder after processing
                     if delete_after_processing:
                         shutil.rmtree(folder_path)
-                        print(f"Deleted folder: {folder_path}")
+                        print(f"(bulk_process)Deleted folder: {folder_path}")
                     else:
-                        print(f"Kept Folder: {folder_path}")
+                        print(f"(bulk_process)Kept Folder: {folder_path}")
                         
                 else:
-                    print(f"No captured.png found in {folder_path}")
+                    print(
+                        f"(bulk_process)No captured.png found in {folder_path}")
+                    shutil.rmtree(folder_path)
+                    print(f"(bulk_process)Deleted folder: {folder_path}")
+                    
         
     def process_picture(self):
         # check to see if self.pic_path exists. If not, return
