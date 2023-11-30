@@ -294,7 +294,7 @@ class PIMSLO(threading.Thread):
         
         if(not self.photo):
             self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                           1, 1], width=10, height=2)
+                                           1, 1], width=10, height=2, command=self.bulk_process)
             self.photo_button.text_color = "black"
             self.photo_button.bg = "white"
             self.video_button = PushButton(self.top_menu, text="Video", grid=[
@@ -1784,7 +1784,8 @@ class PIMSLO(threading.Thread):
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
-        self.originals_dir = f"/home/pi/Pictures/originals/{self.current_date}"
+        self.originals_folder = "/home/pi/Pictures/originals"
+        self.originals_dir = f"{self.originals_folder}/{self.current_date}"
         os.makedirs(self.originals_dir, exist_ok=True)
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
@@ -1936,6 +1937,31 @@ class PIMSLO(threading.Thread):
         print("(process_video)Cleanup and return to main menu")
         self.interrupt = False
         
+    def bulk_process(self, delete_after_processing=False):
+        # Iterate through each subfolder in the originals folder
+        for folder_name in os.listdir(self.originals_folder):
+            folder_path = os.path.join(self.originals_folder, folder_name)
+
+            # Check if it's a directory
+            if os.path.isdir(folder_path):
+                pic_path = os.path.join(folder_path, "captured.png")
+
+                # Check if the captured.png file exists in this folder
+                if os.path.exists(pic_path):
+                    # Process the image
+                    self.crop_picture(pic_path)
+                    self.create_gif()
+
+                    # Optionally delete the subfolder after processing
+                    if delete_after_processing:
+                        shutil.rmtree(folder_path)
+                        print(f"Deleted folder: {folder_path}")
+                    else:
+                        print(f"Kept Folder: {folder_path}")
+                        
+                else:
+                    print(f"No captured.png found in {folder_path}")
+        
     def process_picture(self):
         # check to see if self.pic_path exists. If not, return
         if not self.pic_path or not os.path.exists(self.pic_path):
@@ -1993,7 +2019,7 @@ class PIMSLO(threading.Thread):
         
         # cleanup old files and setup new directories
         print("(process_picture)Cleanup and return to main menu")
-        # self.cleanup()
+        self.cleanup()
         self.led_off()
         step_text.hide()
         self.preview_picture.hide()
