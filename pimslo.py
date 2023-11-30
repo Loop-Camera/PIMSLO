@@ -1087,7 +1087,7 @@ class PIMSLO(threading.Thread):
 
         # Function to check if file exists and is not empty
         def file_exists_and_not_empty(file_path):
-            return os.path.exists(file_path)m and os.path.getsize(file_path) > 0
+            return os.path.exists(file_path) and os.path.getsize(file_path) > 0
 
         # Determine which preview to use
         if file_exists_and_not_empty(gif_preview):

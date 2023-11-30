@@ -69,6 +69,6 @@ sudo apt-get install -y netcat
 # Install pimslo.sh via pm2
 echo  "[DEBUG]:Install Pimslo"
 sudo apt-get install -y pm2
-sudo pm2 start pimslo.sh
-sudo pm2 startup
-sudo pm2 save
+pm2 start pimslo.sh
+pm2 startup
+pm2 save
