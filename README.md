@@ -1,7 +1,7 @@
 # README.md
 
 ## Description
-This project is to emulate a Nimslo3D camera but utilizing a Raspberry pi and Arducam Quad camera setup.
+This project is to emulate a Nimslo3D camera but utilizing a Raspberry pi 4B 2GB minimum and Arducam Quad Camera setup.
 
 ## Hardware
 (1) Raspberry Pi 4B
@@ -11,10 +11,11 @@ This project is to emulate a Nimslo3D camera but utilizing a Raspberry pi and Ar
 (1) Rotary Encoder Handle
 (1) PiSugar 3 Pro
 (1) 4.3" Waveshare LCD Screen
-(1) Threaded Tripod Mount
+(2) Threaded Tripod Mount
 (1) Fan
 (1) Adafruit I2C Rotary Encoder
 (1) 3D Printed Rotary Encoder Handle
+(1) Adafruit ADC1115 16 bit ADC
 
 ## Setup
 ```bash
@@ -24,15 +25,15 @@ sudo bash .INSTALL.sh
 ## Usage
 Leveraging pm2 to run the application
 ```bash
-pm2 start reMix3D
+pm2 start pimslo.sh
 ```
 
 You can always run the application manually as well
 ```bash
-DISPLAY=:0 python3 /home/pi/pimslo/pimslo.py
+DISPLAY=:0 python3 /home/pi/PIMSLO/pimslo.py
 ```
 
-## Various Features and ToDO list
+## Various Features and To-do list
   - Videos
 
 - Continious Picture Mode
