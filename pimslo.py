@@ -1938,6 +1938,7 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def bulk_process(self, delete_after_processing=False):
+        previous_datestring = self.current_date
         # Iterate through each subfolder in the originals folder
         for folder_name in os.listdir(self.originals_folder):
             folder_path = os.path.join(self.originals_folder, folder_name)
@@ -1956,6 +1957,19 @@ class PIMSLO(threading.Thread):
                         print(f"(bulk_process)Deleted folder: {folder_path}")
                     else:
                         print(f"(bulk_process):captured.png found in {folder_path}")
+                        # recreate folder structure
+                        
+                        date_string = folder_path.split('/')[-1]
+                        self.current_date = date_string
+                        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
+                        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+                        self.originals_folder = "/home/pi/Pictures/originals"
+                        self.originals_dir = f"{self.originals_folder}/{self.current_date}"
+                        os.makedirs(self.originals_dir, exist_ok=True)
+                        os.makedirs(self.pic_dir, exist_ok=True)
+                        os.makedirs(self.video_raw_dir, exist_ok=True)
+                        os.makedirs(self.video_final_dir, exist_ok=True)
+                        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
                         # Process the image
                         self.crop_picture(pic_path)
                         self.create_gif()
@@ -1972,6 +1986,7 @@ class PIMSLO(threading.Thread):
                         f"(bulk_process)No captured.png found in {folder_path}")
                     shutil.rmtree(folder_path)
                     print(f"(bulk_process)Deleted folder: {folder_path}")
+        self.current_date = previous_datestring
                     
         
     def process_picture(self):
