@@ -2014,29 +2014,26 @@ class PIMSLO(threading.Thread):
         self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
             5, 1], width=12, height=2)
         
-        step_text = Text(self.preview_area, color="white", text="Processing", size=18, grid=[1,1])
+        step_text = Text(self.preview_area, color="white", text="GIF:", size=18, grid=[1,1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
         
         # copy the original picture to the self.originals_dir
         self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
         print("(crop_picture) Copied original picture to originals directory")
-        self.preview_picture = Picture(
-            self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
-
+        # self.preview_picture = Picture(
+        #     self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
         print("(process_picture) Cropping Picture And Extracting Frames")
-        step_text.value = "Extrating Frames:"
-
+        # step_text.value = "Extrating Frames:"
         # Crop the picture
         self.crop_picture(self.pic_path)
-        self.green_led_on(0.3)
+        # self.green_led_on(0.3) 
         print("(process_picture) Creating GIF")
-        step_text.value = "        GIF:"
-
         self.create_gif()
         self.green_led_on(0.8)
         # show the newly created GIF on the screen
-        self.preview_picture.image = self.gif_path
+        self.preview_picture = Picture(
+            self.preview_area, image=self.gif_path, width=450, height=300, grid=[2, 1])
         
         start_time = time.time()
 
