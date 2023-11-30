@@ -40,7 +40,7 @@ def read_file(path):
             data = json.loads(file)
             f.close()
     except Exception as e:
-        print(e)
+        print("ERROR:(read_file) No Data", e)
         data = ""
 
     return data
@@ -54,12 +54,13 @@ def save_file(path, data):
             json.dump(data, f)
             f.close()
     except Exception as e:
-        print(e)
+        print("ERROR:(save_file) No Data", e)
         data = e
         
 # Local Config File
-default_config = read_file('/home/pi/.config/PIMSLO/pimslo.conf')
+default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
+print(config)
 
 def extract_timestamp(filename):
     # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
