@@ -7,6 +7,10 @@ sudo cp assets/background.png /usr/share/plymouth/themes/pix/splash.png
 cp assets/background.jpg ~
 DISPLAY=:0 pcmanfm --set-wallpaper /home/pi/background.jpg
 
+# Configure Pimslo
+sudo mkdir -p /home/pi/.config/PIMSLO/
+sudo cp -rf config/pimslo.conf /home/pi/.config/pimslo.conf
+
 # Install Pisugar
 echo "[DEBUG]:Install Pisugar:"
 curl http://cdn.pisugar.com/release/pisugar-power-manager.sh | sudo bash
@@ -58,3 +62,10 @@ curl -sL https://install.raspap.com | bash
 
 # netcat
 sudo apt-get install -y netcat
+
+# Install pimslo.sh via pm2
+echo  "[DEBUG]:Install Pimslo"
+sudo apt-get install -y pm2
+sudo pm2 start pimslo.sh
+sudo pm2 startup
+sudo pm2 save
