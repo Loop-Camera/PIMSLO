@@ -178,16 +178,16 @@ class PIMSLO(threading.Thread):
                         else:
                             print(
                                 "Config Resolution is not set to 720p, 1080p, 2.7k or 4k")
-                    if pimslo_config['gif_framerate'].isdigit() and int(pimslo_config['gif_framerate']) > 0 and int(pimslo_config['gif_framerate']) <= 30:
+                    if int(pimslo_config['gif_framerate']) > 0 and int(pimslo_config['gif_framerate']) <= 30:
                         config["gif_framerate"] = pimslo_config["gif_framerate"]
                     else:
                         print("Config gif_framerate is not set to a number over 1 and below 30")
-                    if pimslo_config['vid_framerate'].isdigit() and int(pimslo_config['vid_framerate']) > 0 and int(pimslo_config['vid_framerate']) <= 30:
+                    if int(pimslo_config['vid_framerate']) > 0 and int(pimslo_config['vid_framerate']) <= 30:
                         config["vid_framerate"] = pimslo_config["vid_framerate"]
                     else:
                         print(
                             "Config vid_framerate is not set to a number over 1 and below 30")
-                    if pimslo_config['loop_count'].isdigit() and int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
+                    if int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
                         config["loop_count"] = pimslo_config["loop_count"]
                     else:
                         print(
@@ -1290,6 +1290,29 @@ class PIMSLO(threading.Thread):
     def increase_loop_count(self):
         config["loop_count"] += 1
         self.loop_count_label.value = "  " + str(config["loop_count"])+ "  "
+    
+    def start_wifi_details_window(self):
+        self.wifi_details_window = Window(self.app, bg="black", height=300,
+                width=250, layout="grid", title="WIFI DETAILS")
+        Text(self.wifi_details_window, color="white", grid=[
+            0, 1], text=f"SSID:{self.ssid}\n", size=15)
+        Text(self.wifi_details_window, color="white", grid=[
+            0, 2], text=f"HOST:{self.host}\n", size=15)
+        Text(self.wifi_details_window, color="white", grid=[
+            0, 3], text=f"IP:{self.ip_address}\n", size=15)
+        
+    def show_wifi_details(self):
+        if hasattr(self, 'wifi_details_window'):
+            if (self.wifi_details_window == None):
+                self.start_wifi_details_window()
+                
+            else:
+                self.wifi_details_window.hide()
+                time.sleep(0.5)
+                self.wifi_details_window.show()
+                self.wifi_details_window.focus()
+        else:
+            self.start_wifi_details_window()
 
     def wifi_check(self):
         while True:
@@ -1302,17 +1325,18 @@ class PIMSLO(threading.Thread):
                 try:
                     s.connect((gw[2], 0))
                     self.host = socket.gethostname()
+                    self.ip_address = s.getsockname()[0]
                     self.ssid = os.popen("iwgetid -r").read()
                     print(
                         "(wifi_check) WiFi heartbeat working")
                     self.wifi_status = True
-                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2)
+                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2, command=self.show_wifi_details())
                     self.wifi_status_button.text_color = "white"
                 except IndexError:
                     self.wifi_status = False
                     print(
                         "(wifi_check) WiFi disconnected")
-                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2)
+                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
             time.sleep(45)
         
@@ -1622,6 +1646,7 @@ class PIMSLO(threading.Thread):
                 print("(pic_preview)", self.pic_path)
                 self.previous_value = abs(int(self.encoder.position))
                 count = 0
+                self.rotary_encoder_reset = 0
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -1874,6 +1899,7 @@ class PIMSLO(threading.Thread):
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
+        subprocess.run(f"{self.originals_dir}", shell=True)
 
     def is_button_pressed(self):
         return not self.rotary_encoder_button.value
@@ -1937,7 +1963,7 @@ class PIMSLO(threading.Thread):
         print("(process_video)Cleanup and return to main menu")
         self.interrupt = False
         
-    def bulk_process(self, delete_after_processing=False):
+    def bulk_process(self):
         previous_datestring = self.current_date
         # Iterate through each subfolder in the originals folder
         for folder_name in os.listdir(self.originals_folder):
@@ -1953,8 +1979,6 @@ class PIMSLO(threading.Thread):
                     if os.path.getsize(pic_path) == 0:
                         print(f"Empty file found and deleted: {pic_path}")
                         os.remove(pic_path)
-                        shutil.rmtree(folder_path)
-                        print(f"(bulk_process)Deleted folder: {folder_path}")
                     else:
                         print(f"(bulk_process):captured.png found in {folder_path}")
                         # recreate folder structure
@@ -1973,13 +1997,9 @@ class PIMSLO(threading.Thread):
                         # Process the image
                         self.crop_picture(pic_path)
                         self.create_gif()
-
-                    # Optionally delete the subfolder after processing
-                    if delete_after_processing:
-                        shutil.rmtree(folder_path)
-                        print(f"(bulk_process)Deleted folder: {folder_path}")
-                    else:
-                        print(f"(bulk_process)Kept Folder: {folder_path}")
+                    
+                    shutil.rmtree(folder_path)
+                    print(f"(bulk_process)Deleted folder: {folder_path}")
                         
                 else:
                     print(
