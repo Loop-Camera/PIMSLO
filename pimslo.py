@@ -497,6 +497,11 @@ class PIMSLO(threading.Thread):
             4, 1], width=15, height=2)
         self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
                                 5, 1], width=12, height=2)
+        self.clear_btn_1.bg = "black"
+        self.clear_btn_2.bg = "black"
+        self.clear_btn_3.bg = "black"
+        self.clear_btn_4.bg = "black"
+        self.clear_btn_5.bg = "black"
         
         gif_count = len(glob.glob(os.path.join(
             self.video_final_dir, "**", "*.gif"), recursive=True))
@@ -518,6 +523,7 @@ class PIMSLO(threading.Thread):
         self.detail_text = Text(self.box1, text=self.file_count + " total items to Sync", grid=[
             0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
         self.detail_text.text_color = "black"
+        
         
         if(self.file_count != "0"):
             self.usb_btn = PushButton(self.side_buttons, text="USB", grid=[
@@ -1403,40 +1409,34 @@ class PIMSLO(threading.Thread):
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
     def sync_usb(self):
-        try:
-            self.usb_window.show()
-        except AttributeError:
-            self.usb_window = Window(self.app, bg="black", height=480,
-                                   width=480, layout="grid", title="USB Image Sync")
-        self.usb_window.tk.attributes("-fullscreen", True)
-        Text(self.usb_window, color="white", grid=[
-            0, 0], text="  Syncing USB Images", size=40)
-        self.usb_window.show()
-        self.usb_window.update()
+        self.detail_text.hide()
+        self.usb_text.hide()
+        self.rclone_text.hide()
+        
+        preview_title = Text(self.preview_area, color="white", grid=[
+            0, 0], text="Syncing USB Images", size=40)
         
         time.sleep(1)
-        
+        self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
-            usb_text = Text(self.usb_window, color="white", grid=[
+            usb_text = Text(self.preview_area, color="white", grid=[
                 0, 1], text="USB Drive Found", size=22)
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
-            self.usb_window.update()
-            time.sleep(2)
-            usb_text = Text(self.usb_window, color="white", grid=[
-                0, 1], text="Syncing...", size=22)
-            self.usb_window.update()
+            self.clear_btn_2.bg = "white"
+            time.sleep(0.5)
+            usb_text.text = "Syncing..."
             time.sleep(1)
             sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
                                     self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
+            self.clear_btn_3.bg = "white"
             sync_usb.wait()
             time.sleep(2)
-            usb_text = Text(self.usb_window, color="white", grid=[
-                0, 1], text="Success!", size=22)
-            self.usb_window.update()
-            time.sleep(3)
+            self.clear_btn_4.bg = "white"
+            self.clear_btn_5.bg = "white"
+            usb_text.text = "Success!"
+            time.sleep(1)
             usb_text.hide()
-            self.usb_window.hide()
         else:
             print("Hiding USB Window")
             usb_text = Text(self.usb_window, color="white", grid=[
@@ -1445,7 +1445,16 @@ class PIMSLO(threading.Thread):
             print("No USB Drive Found")
             time.sleep(2)
             usb_text.hide()
-            self.usb_window.hide()
+
+        preview_title.hide()
+        self.detail_text.show()
+        self.usb_text.show()
+        self.rclone_text.show()
+        self.clear_btn_1.bg = "black"
+        self.clear_btn_2.bg = "black"
+        self.clear_btn_3.bg = "black"
+        self.clear_btn_4.bg = "black"
+        self.clear_btn_5.bg = "black"
         
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
@@ -1713,9 +1722,7 @@ class PIMSLO(threading.Thread):
                         error = True
                 self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                # self.picam2.autofocus_cycle()
                 # self.button_1.image = "./assets/imgs/white-100.png"
-                # time.sleep(0.75)
                 self.picam2.capture_file(self.pic_path)
                 subprocess.Popen(
                     ['xdotool', 'windowminimize', self.window_id])
@@ -1899,7 +1906,6 @@ class PIMSLO(threading.Thread):
     def cleanup(self):
         subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
-        subprocess.run(f"{self.originals_dir}", shell=True)
 
     def is_button_pressed(self):
         return not self.rotary_encoder_button.value
@@ -2033,27 +2039,36 @@ class PIMSLO(threading.Thread):
             4, 1], width=15, height=2)
         self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
             5, 1], width=12, height=2)
-        
+        self.clear_btn_1.bg = "black"
+        self.clear_btn_2.bg = "black"
+        self.clear_btn_3.bg = "black"
+        self.clear_btn_4.bg = "black"
+        self.clear_btn_5.bg = "black"
         step_text = Text(self.preview_area, color="white", text="GIF:", size=18, grid=[1,1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
         
         # copy the original picture to the self.originals_dir
         self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
+        self.clear_btn_1.bg = "white"
         print("(crop_picture) Copied original picture to originals directory")
-        # self.preview_picture = Picture(
-        #     self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
+        self.preview_picture = Picture(
+            self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
         print("(process_picture) Cropping Picture And Extracting Frames")
-        # step_text.value = "Extrating Frames:"
         # Crop the picture
         self.crop_picture(self.pic_path)
+        
+        self.clear_btn_2.bg = "white"
+        self.clear_btn_3.bg = "white"
+        
+        
         # self.green_led_on(0.3) 
         print("(process_picture) Creating GIF")
         self.create_gif()
+        self.clear_btn_5.bg = "white"
         self.green_led_on(0.8)
         # show the newly created GIF on the screen
-        self.preview_picture = Picture(
-            self.preview_area, image=self.gif_path, width=450, height=300, grid=[2, 1])
+        self.preview_picture.image = self.gif_path
         
         start_time = time.time()
 
@@ -2221,6 +2236,7 @@ class PIMSLO(threading.Thread):
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
         time.sleep(0.1)
+        self.clear_btn_4.bg = "white"
         
         self.usb_path = check_usb_drives()
         if(self.usb_path):
