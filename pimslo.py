@@ -1336,7 +1336,7 @@ class PIMSLO(threading.Thread):
                     print(
                         "(wifi_check) WiFi heartbeat working")
                     self.wifi_status = True
-                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2, command=self.show_wifi_details())
+                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
                 except IndexError:
                     self.wifi_status = False
@@ -1414,14 +1414,14 @@ class PIMSLO(threading.Thread):
         self.rclone_text.hide()
         
         preview_title = Text(self.preview_area, color="white", grid=[
-            0, 0], text="Syncing USB Images", size=18)
+            1, 1], text="Syncing USB Images", size=22)
         preview_title.text_color = "white"
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
             usb_text = Text(self.preview_area, color="white", grid=[
-                0, 1], text="USB Drive Found", size=18)
+                1, 2], text="USB Drive Found", size=22)
             usb_text.text_color = "white"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
@@ -1441,7 +1441,7 @@ class PIMSLO(threading.Thread):
         else:
             print("Hiding USB Window")
             usb_text = Text(self.preview_area, color="white", grid=[
-                0, 1], text="No USB Drive Found", size=18)
+                1, 2], text="No USB Drive Found", size=22)
             usb_text.text_color = "white"
             print("No USB Drive Found")
             time.sleep(2)
