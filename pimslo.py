@@ -1415,13 +1415,14 @@ class PIMSLO(threading.Thread):
         
         preview_title = Text(self.preview_area, color="white", grid=[
             0, 0], text="Syncing USB Images", size=18)
-        
+        preview_title.text_color = "white"
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
             usb_text = Text(self.preview_area, color="white", grid=[
                 0, 1], text="USB Drive Found", size=18)
+            usb_text.text_color = "white"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
             time.sleep(0.5)
@@ -1441,6 +1442,7 @@ class PIMSLO(threading.Thread):
             print("Hiding USB Window")
             usb_text = Text(self.preview_area, color="white", grid=[
                 0, 1], text="No USB Drive Found", size=18)
+            usb_text.text_color = "white"
             print("No USB Drive Found")
             time.sleep(2)
             usb_text.hide()
