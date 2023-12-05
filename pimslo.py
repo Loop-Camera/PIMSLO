@@ -1526,19 +1526,18 @@ class PIMSLO(threading.Thread):
 
                 if match_current_file:
                     current_file = match_current_file.group()
-                    self.usb_text.value = f"Uploading file {current_file}/{self.file_count}"
+                    self.usb_text.value = f"FILE:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
                     time.sleep(0.5)
                 self.clear_btn_4.bg = "black"
                 self.app.update()
                     
-
             # Handle errors
             error_message = upload_recording.stderr.read()
             if error_message:
                 print("Error:", error_message)
-                self.rclone_text.value = f"ERROR: {error_message}"
+                self.rclone_text.value = f"{error_message}"
                 self.app.update()
             upload_recording.wait()
             time.sleep(2)
@@ -1571,9 +1570,9 @@ class PIMSLO(threading.Thread):
             self.app.update()
             self.interrupt = False
             return
-
+        self.clear_btn_4.bg = "white"
         self.clear_btn_5.bg = "white"
-        self.usb_text = "Upload Finished!"
+        self.usb_text.value = "Upload Finished!"
         self.app.update()
         time.sleep(1)
         self.usb_text.value = "Returning to Main Window"
