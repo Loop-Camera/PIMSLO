@@ -1385,24 +1385,25 @@ class PIMSLO(threading.Thread):
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
     def sync_usb(self):
-        self.detail_text.hide()
-        self.usb_text.hide()
-        self.rclone_text.hide()
+        detail_text_backup = self.detail_text.hide()
+        usb_text_backup = self.usb_text.hide()
+        rclone_text_backup = self.rclone_text.value 
                 
-        self.preview_area.show()
-        
-        usb_text_detail = Text(self.preview_area, font="Arial", color="white", bg="black", grid=[
-            1, 1], text="Syncing USB Images", size=22)
-        usb_text_detail.text_color = "white"
+        self.detail_text.value = ""
+        self.usb_text.value = ""
+        self.rclone_text_backup = ""
+        time.sleep(1)
+        self.detail_text.value = "Syncing USB Images"
+        self.usb_text.value = "Please Wait"
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
-            usb_text_detail.value = "USB Drive Found"
+            self.usb_text.value = "USB Drive Found"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
             time.sleep(0.5)
-            usb_text_detail.value = "Syncing..."
+            self.usb_text.value = "Syncing..."
             time.sleep(1)
             sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
                                     self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
@@ -1411,13 +1412,11 @@ class PIMSLO(threading.Thread):
             time.sleep(1)
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
-            usb_text_detail.value = "Success!"
+            self.usb_text.value = "Success!"
             time.sleep(1)
-            usb_text_detail.hide()
         else:
             print("Hiding USB Window")
-            usb_text_detail.value = "No USB Drive Found"
-            usb_text_detail.text_color = "red"
+            self.usb_text.value = "No USB Drive Found"
             self.clear_btn_1.bg = "red"
             self.clear_btn_2.bg = "red"
             self.clear_btn_3.bg = "red"
@@ -1425,11 +1424,10 @@ class PIMSLO(threading.Thread):
             self.clear_btn_5.bg = "red"
             print("No USB Drive Found")
             time.sleep(2)
-            usb_text_detail.hide()
 
-        self.detail_text.show()
-        self.usb_text.show()
-        self.rclone_text.show()
+        self.detail_text.value = detail_text_backup
+        self.usb_text.value = usb_text_backup
+        self.rclone_text.value = rclone_text_backup
 
         self.clear_btn_1.bg = "black"
         self.clear_btn_2.bg = "black"
