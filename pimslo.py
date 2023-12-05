@@ -1394,6 +1394,9 @@ class PIMSLO(threading.Thread):
         self.rclone_text.value = ""
         self.detail_text.value = "Syncing USB Images"
         self.usb_text.value = "Please Wait"
+        self.usb_text.update()
+        self.detail_text.update()
+        self.rclone_text.update()
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
