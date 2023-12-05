@@ -690,8 +690,7 @@ class PIMSLO(threading.Thread):
         self.delete_btn.hide()
         self.delete_all_btn.hide()
         self.close_gallery_btn.hide()
-        if hasattr(self, 'file_listbox'):
-            self.file_listbox.hide()
+        self.file_listbox.hide()
         self.loading_box.hide()
         self.preview_placeholder.hide()
         if hasattr(self, 'preview_picture'):
@@ -1007,7 +1006,7 @@ class PIMSLO(threading.Thread):
         subprocess.run(rm_command, shell=True, check=True)
         print("(delete_all_files) All files deletes")
         self.files = []
-        del self.file_listbox
+        self.file_listbox.items = self.files
         self.app.update()
 
     def delete_file(self):
