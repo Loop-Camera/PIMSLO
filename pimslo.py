@@ -1513,6 +1513,7 @@ class PIMSLO(threading.Thread):
             print("Upload Image(s) Command: " +
                 upload_recording_command)
             self.clear_btn_2.bg = "white"
+            self.clear_btn_3.bg = "white"
             self.app.update()
             
             upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
@@ -1521,16 +1522,14 @@ class PIMSLO(threading.Thread):
             for line in iter(upload_recording.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
 
-                match_current_file = re.search(r'(?<=\b)\d+(?=%)', line)
+                match_current_file = re.search(r'final/\d{8}_\d{6}\.gif', line)
 
                 if match_current_file:
-                    current_file = int(match_current_file.group())
+                    current_file = match_current_file.group()
                     self.usb_text.value = f"Uploading file {current_file}/{self.file_count}"
-                    self.clear_btn_3.bg = "white"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
                     time.sleep(0.5)
-                self.clear_btn_3.bg = "black"
                 self.clear_btn_4.bg = "black"
                 self.app.update()
                     
