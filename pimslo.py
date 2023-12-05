@@ -1392,29 +1392,22 @@ class PIMSLO(threading.Thread):
         self.detail_text.value = ""
         self.usb_text.value = ""
         self.rclone_text.value = ""
-        self.rclone_text.update()
-        time.sleep(1)
         self.detail_text.value = "Syncing USB Images"
         self.usb_text.value = "Please Wait"
-        time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
             self.usb_text.value = "USB Drive Found"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
-            time.sleep(0.5)
             self.usb_text.value = "Syncing..."
-            time.sleep(1)
             sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
                                     self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
             self.clear_btn_3.bg = "white"
             sync_usb.wait()
-            time.sleep(1)
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
             self.usb_text.value = "Success!"
-            time.sleep(1)
         else:
             print("Hiding USB Window")
             self.usb_text.value = "No USB Drive Found"
@@ -1424,7 +1417,6 @@ class PIMSLO(threading.Thread):
             self.clear_btn_4.bg = "red"
             self.clear_btn_5.bg = "red"
             print("No USB Drive Found")
-            time.sleep(2)
 
         self.detail_text.value = detail_text_backup
         self.usb_text.value = usb_text_backup
