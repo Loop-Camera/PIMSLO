@@ -1391,20 +1391,22 @@ class PIMSLO(threading.Thread):
         self.usb_text.hide()
         self.rclone_text.hide()
         
-        preview_title = Text(self.preview_area, color="white", grid=[
+        self.box1.hide()
+        self.box2.hide()
+        self.box3.hide()
+        
+        usb_text = Text(self.preview_area, color="white", grid=[
             1, 1], text="Syncing USB Images", size=22)
-        preview_title.text_color = "white"
+        usb_text.text_color = "white"
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
-            usb_text = Text(self.preview_area, color="white", grid=[
-                1, 2], text="USB Drive Found", size=22)
-            usb_text.text_color = "white"
+            usb_text.value = "USB Drive Found"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
             time.sleep(0.5)
-            usb_text.text = "Syncing..."
+            usb_text.value = "Syncing..."
             time.sleep(1)
             sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
                                     self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
@@ -1418,73 +1420,94 @@ class PIMSLO(threading.Thread):
             usb_text.hide()
         else:
             print("Hiding USB Window")
-            usb_text = Text(self.preview_area, color="white", grid=[
-                1, 2], text="No USB Drive Found", size=22)
+            usb_text.value = "No USB Drive Found"
             usb_text.text_color = "white"
+            self.clear_btn_1.bg = "red"
+            self.clear_btn_2.bg = "red"
+            self.clear_btn_3.bg = "red"
+            self.clear_btn_4.bg = "red"
+            self.clear_btn_5.bg = "red"
             print("No USB Drive Found")
             time.sleep(2)
             usb_text.hide()
 
-        preview_title.hide()
         self.detail_text.show()
         self.usb_text.show()
         self.rclone_text.show()
+        self.box1.show()
+        self.box2.show()
+        self.box3.show()
         self.clear_btn_1.bg = "black"
         self.clear_btn_2.bg = "black"
         self.clear_btn_3.bg = "black"
         self.clear_btn_4.bg = "black"
         self.clear_btn_5.bg = "black"
+
         
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
-        if hasattr(self, 'upload_window'):
-            self.upload_window.show()
-        else:
-            self.upload_window = Window(self.app, bg="black", height="480",
-                                   width="480", layout="grid", title="Upload Images(s)")
-            self.upload_window.tk.attributes("-fullscreen", True)
-            Text(self.upload_window, color="white", grid=[
-                0, 0], text="  Uploading Images", size=40, width="fill", height="fill", align="top")
-            
-            self.upload_window.show()
-            self.upload_window.update()
-            
-            time.sleep(1)
+        self.detail_text.hide()
+        self.usb_text.hide()
+        self.rclone_text.hide()
         
+        self.box1.hide()
+        self.box2.hide()
+        self.box3.hide()
+        
+        rclone_title = Text(self.preview_area, color="white", grid=[
+            1, 1], text="RClone Sync", size=22)
+        rclone_title.text_color = "white"
+        status_text = Text(self.preview_area, color="white", grid=[
+                           1, 2], text="", size=20, width="fill", height="fill", align="top")
+        status_text.text_color = "white"
+        error_text = Text(self.preview_area, color="red", grid=[
+                              1, 3], text="", size=22, width="fill", height="fill", align="top")
+        error_text.text_color = "red"
+        
+        time.sleep(1)
+        self.clear_btn_1.bg = "white"
         print("(sync_rclone)Checking for Internet Connection")
         try:
             response = urllib.request.urlopen('http://www.google.com')
             print("(sync_rclone)Internet Connection Found")
             self.wifi_error = False
+            self.clear_btn_1.bg = "white"
         except:
+            self.clear_btn_1.bg = "red"
+            self.clear_btn_2.bg = "red"
+            self.clear_btn_3.bg = "red"
+            self.clear_btn_4.bg = "red"
+            self.clear_btn_5.bg = "red"
             print("(sync_rclone)No Internet Connection Found")
-            update_error_text = Text(self.upload_window, color="red", grid=[
-                0, 5], text="ERROR:No Internet Connection", size=22, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            error_text.value = "ERROR:No Internet Connection"
             self.wifi_error = True
             time.sleep(1)
-            update_error_text2 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Connect via config server & try again", size=20, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            error_text.value = "Connect via config server & try again"
             time.sleep(2)
-            update_error_text3 = Text(self.upload_window, color="white", grid=[
-                0, 7], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            error_text.value = "Returning to Main Window"
             time.sleep(2)
             print("(sync_rclone)Hiding Upload Window")
-            self.upload_window.hide()
             time.sleep(2)
-            update_error_text.hide()
-            update_error_text2.hide()
-            update_error_text3.hide()
+            error_text.hide()
+            status_text.hide()
+            rclone_title.hide()
+            self.box1.show()
+            self.box2.show()
+            self.box3.show()
+            self.detail_text.show()
+            self.usb_text.show()
+            self.rclone_text.show()
+            self.clear_btn_1.bg = "black"
+            self.clear_btn_2.bg = "black"
+            self.clear_btn_3.bg = "black"
+            self.clear_btn_4.bg = "black"
+            self.clear_btn_5.bg = "black"
             self.interrupt = False
             return
 
         time.sleep(1)
         
-        update_text = Text(self.upload_window, color="white", grid=[
-            0, 4], text="Uploading, please wait...", size=20, width="fill", height="fill", align="top")
-        self.upload_window.update()
+        rclone_title.value = "Uploading, please wait..."
 
         # Check to see if drive is mounted
         if path.ismount(self.drive_location):
@@ -1498,12 +1521,8 @@ class PIMSLO(threading.Thread):
                     ) + str(self.drive_location) + date_str + "/"
             print("Upload Image(s) Command: " +
                 upload_recording_command)
-            update_text.hide()
-            status_text = Text(self.upload_window, color="white", grid=[0, 4], text="", size=20, width="fill", height="fill", align="top")
-            status_text.text_color = "white"
-            error_text = Text(self.upload_window, color="red", grid=[
-                              0, 5], text="", size=22, width="fill", height="fill", align="top")
-            error_text.text_color = "red"
+            self.clear_btn_2.bg = "white"
+            
             upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
                                       self.video_final_dir,  str(self.drive_location) + date_str + "/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             # Process output in real-time
@@ -1515,56 +1534,73 @@ class PIMSLO(threading.Thread):
                 if match_current_file:
                     current_file = int(match_current_file.group())
                     status_text.value = f"Uploading file {current_file}/{self.file_count}"
-                    self.upload_window.update()
-                    self.upload_window.show()
+                    self.clear_btn_3.bg = "white"
+                    self.clear_btn_4.bg = "white"
+                    time.sleep(0.5)
+                self.clear_btn_3.bg = "black"
+                self.clear_btn_4.bg = "black"
+                    
 
             # Handle errors
             error_message = upload_recording.stderr.read()
             if error_message:
                 print("Error:", error_message)
                 error_text.value = f"ERROR: {error_message}"
-                self.upload_window.update()
-                self.upload_window.show()
             upload_recording.wait()
             time.sleep(2)
         else:
             print("No Drive Mounted, Please Mount Drive")
-            update_error_text = Text(self.upload_window, color="red", grid=[
-                0, 5], text="ERROR:No Drive Mounted", size=22, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            self.clear_btn_1.bg = "red"
+            self.clear_btn_2.bg = "red"
+            self.clear_btn_3.bg = "red"
+            self.clear_btn_4.bg = "red"
+            self.clear_btn_5.bg = "red"
+            error_text.value ="ERROR:No Drive Mounted"
             time.sleep(1)
-            update_error_text2 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Fix via config server and try again", size=20, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            error_text.value = "Fix via config server and try again"
             time.sleep(1)
-            update_error_text3 = Text(self.upload_window, color="white", grid=[
-                0, 6], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
-            self.upload_window.update()
+            error_text.value = "Returning to Main Window"
             time.sleep(2)
             print("Hiding Upload Window")
-            self.upload_window.hide()
-            update_text.hide()
-            update_error_text.hide()
-            update_error_text2.hide()
-            update_error_text3.hide()
+            error_text.hide()
+            status_text.hide()
+            rclone_title.hide()
+            self.box1.show()
+            self.box2.show()
+            self.box3.show()
+            self.detail_text.show()
+            self.usb_text.show()
+            self.rclone_text.show()
+            self.clear_btn_1.bg = "black"
+            self.clear_btn_2.bg = "black"
+            self.clear_btn_3.bg = "black"
+            self.clear_btn_4.bg = "black"
+            self.clear_btn_5.bg = "black"
+            
             self.interrupt = False
             return
 
-        status_text.hide()
-        error_text.hide()
-        update_text2 = Text(self.upload_window, color="green", grid=[
-            0, 5], text="Upload Finished!", size=24, width="fill", height="fill", align="top")
-        self.upload_window.update()
+        self.clear_btn_5.bg = "white"
+        status_text = "Upload Finished!"
         time.sleep(1)
-        update_text3 = Text(self.upload_window, color="white", grid=[
-            0, 6], text="Returning to Main Window", size=22, width="fill", height="fill", align="top")
-        self.upload_window.update()
+        status_text.value = "Returning to Main Window"
         time.sleep(2)
-        update_text.hide()
-        update_text2.hide()
-        update_text3.hide()
-        print("Hiding Upload Window")
-        self.upload_window.hide()
+        error_text.hide()
+        status_text.hide()
+        rclone_title.hide()
+        self.box1.show()
+        self.box2.show()
+        self.box3.show()
+        self.detail_text.show()
+        self.usb_text.show()
+        self.rclone_text.show()
+        self.clear_btn_1.bg = "black"
+        self.clear_btn_2.bg = "black"
+        self.clear_btn_3.bg = "black"
+        self.clear_btn_4.bg = "black"
+        self.clear_btn_5.bg = "black"
+        
+        self.interrupt = False
         return
 
     def update_battery_text(self):
