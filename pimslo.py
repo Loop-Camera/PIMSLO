@@ -1391,7 +1391,8 @@ class PIMSLO(threading.Thread):
                 
         self.detail_text.value = ""
         self.usb_text.value = ""
-        self.rclone_text_backup = ""
+        self.rclone_text.value = ""
+        self.rclone_text.update()
         time.sleep(1)
         self.detail_text.value = "Syncing USB Images"
         self.usb_text.value = "Please Wait"
