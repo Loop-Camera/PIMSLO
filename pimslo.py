@@ -1445,7 +1445,7 @@ class PIMSLO(threading.Thread):
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
         rclone_text_backup = self.rclone_text.value
-        
+        current_count = 0
         self.detail_text.value = ""
         self.usb_text.value = ""
         self.rclone_text.value = ""
@@ -1524,8 +1524,9 @@ class PIMSLO(threading.Thread):
                 match_current_file = re.search(r'final/\d{8}_\d{6}\.gif', line)
 
                 if match_current_file:
+                    current_count += 1
                     current_file = match_current_file.group()
-                    self.usb_text.value = f"FILE:{current_file}"
+                    self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
                     time.sleep(0.5)
