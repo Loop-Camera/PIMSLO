@@ -1391,11 +1391,11 @@ class PIMSLO(threading.Thread):
         self.usb_text.hide()
         self.rclone_text.hide()
         
-        self.box1.hide()
-        self.box2.hide()
-        self.box3.hide()
+        self.box1.show()
+        self.box2.show()
+        self.box3.show()
         
-        usb_text = Text(self.preview_area, color="white", grid=[
+        usb_text = Text(self.box1, color="white", grid=[
             1, 1], text="Syncing USB Images", size=22)
         usb_text.text_color = "white"
         time.sleep(1)
@@ -1434,9 +1434,9 @@ class PIMSLO(threading.Thread):
         self.detail_text.show()
         self.usb_text.show()
         self.rclone_text.show()
-        self.box1.show()
-        self.box2.show()
-        self.box3.show()
+        # self.box1.show()
+        # self.box2.show()
+        # self.box3.show()
         self.clear_btn_1.bg = "black"
         self.clear_btn_2.bg = "black"
         self.clear_btn_3.bg = "black"
@@ -1450,17 +1450,17 @@ class PIMSLO(threading.Thread):
         self.usb_text.hide()
         self.rclone_text.hide()
         
-        self.box1.hide()
-        self.box2.hide()
-        self.box3.hide()
+        # self.box1.hide()
+        # self.box2.hide()
+        # self.box3.hide()
         
-        rclone_title = Text(self.preview_area, color="white", grid=[
+        rclone_title = Text(self.box1, color="white", grid=[
             1, 1], text="RClone Sync", size=22)
         rclone_title.text_color = "white"
-        status_text = Text(self.preview_area, color="white", grid=[
+        status_text = Text(self.box2, color="white", grid=[
                            1, 2], text="", size=20, width="fill", height="fill", align="top")
         status_text.text_color = "white"
-        error_text = Text(self.preview_area, color="red", grid=[
+        error_text = Text(self.box3, color="red", grid=[
                               1, 3], text="", size=22, width="fill", height="fill", align="top")
         error_text.text_color = "red"
         
@@ -1491,9 +1491,9 @@ class PIMSLO(threading.Thread):
             error_text.hide()
             status_text.hide()
             rclone_title.hide()
-            self.box1.show()
-            self.box2.show()
-            self.box3.show()
+            # self.box1.show()
+            # self.box2.show()
+            # self.box3.show()
             self.detail_text.show()
             self.usb_text.show()
             self.rclone_text.show()
