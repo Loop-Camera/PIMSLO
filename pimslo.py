@@ -666,9 +666,13 @@ class PIMSLO(threading.Thread):
 
         # Step 3: Hide the loading message after previews are generated
         loading_text.hide()
-            
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
-        self.file_listbox.text_color = "white"
+        
+        if hasattr(self, 'file_listbox'):
+            self.file_listbox.items = self.files
+            self.file_listbox.show()
+        else:
+            self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
+            self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
         if self.file_listbox.items:  # Check if there are any items in the list
@@ -686,7 +690,9 @@ class PIMSLO(threading.Thread):
         self.delete_btn.hide()
         self.delete_all_btn.hide()
         self.close_gallery_btn.hide()
-        self.file_listbox.hide()
+        if hasattr(self, 'file_listbox'):
+            self.file_listbox.hide()
+        self.preview_placeholder.hide()
         if hasattr(self, 'preview_picture'):
             self.preview_picture.hide()
         if not hasattr(self, 'preview_placeholder'):
@@ -1000,8 +1006,7 @@ class PIMSLO(threading.Thread):
         subprocess.run(rm_command, shell=True, check=True)
         print("(delete_all_files) All files deletes")
         self.files = []
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1,1], width=175, height=310, command=self.show_preview)
-        self.file_listbox.text_color = "white"
+        del self.file_listbox
         self.app.update()
 
     def delete_file(self):
