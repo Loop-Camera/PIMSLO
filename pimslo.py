@@ -550,14 +550,12 @@ class PIMSLO(threading.Thread):
             self.usb_text = Text(self.box2, text="Add Photos to Enable Sync", grid=[
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
             self.usb_text.text_color = "black"
-            
             self.rclone_text = Text(self.box3, text="Add Photos to Enable Sync", grid=[
-                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
             self.rclone_text.text_color = "black"
         self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
-                1, 3], width=10, height=3, command=self.close_sync)
+            1, 3], width=10, height=3, command=self.close_sync)
         self.close_sync_btn.text_color = "white"
-                
 
     def close_sync(self):
         # Destroy the settings window
@@ -573,7 +571,7 @@ class PIMSLO(threading.Thread):
         self.clear_btn_3.destroy()
         self.clear_btn_4.destroy()
         self.clear_btn_5.destroy()
-        
+
         self.show_buttons()
         self.photo_button.show()
         self.video_button.show()
@@ -1390,23 +1388,21 @@ class PIMSLO(threading.Thread):
         self.detail_text.hide()
         self.usb_text.hide()
         self.rclone_text.hide()
+                
+        self.preview_area.show()
         
-        self.box1.show()
-        self.box2.show()
-        self.box3.show()
-        
-        usb_text = Text(self.box1, color="white", grid=[
+        usb_text_detail = Text(self.preview_area, font="Arial", color="white", bg="black", grid=[
             1, 1], text="Syncing USB Images", size=22)
-        usb_text.text_color = "white"
+        usb_text_detail.text_color = "white"
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
         if(self.usb_path):
-            usb_text.value = "USB Drive Found"
+            usb_text_detail.value = "USB Drive Found"
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             self.clear_btn_2.bg = "white"
             time.sleep(0.5)
-            usb_text.value = "Syncing..."
+            usb_text_detail.value = "Syncing..."
             time.sleep(1)
             sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
                                     self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
@@ -1415,13 +1411,13 @@ class PIMSLO(threading.Thread):
             time.sleep(1)
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
-            usb_text.text = "Success!"
+            usb_text_detail.value = "Success!"
             time.sleep(1)
-            usb_text.hide()
+            usb_text_detail.hide()
         else:
             print("Hiding USB Window")
-            usb_text.value = "No USB Drive Found"
-            usb_text.text_color = "white"
+            usb_text_detail.value = "No USB Drive Found"
+            usb_text_detail.text_color = "red"
             self.clear_btn_1.bg = "red"
             self.clear_btn_2.bg = "red"
             self.clear_btn_3.bg = "red"
@@ -1429,14 +1425,12 @@ class PIMSLO(threading.Thread):
             self.clear_btn_5.bg = "red"
             print("No USB Drive Found")
             time.sleep(2)
-            usb_text.hide()
+            usb_text_detail.hide()
 
         self.detail_text.show()
         self.usb_text.show()
         self.rclone_text.show()
-        # self.box1.show()
-        # self.box2.show()
-        # self.box3.show()
+
         self.clear_btn_1.bg = "black"
         self.clear_btn_2.bg = "black"
         self.clear_btn_3.bg = "black"
