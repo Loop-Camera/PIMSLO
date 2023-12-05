@@ -1385,8 +1385,8 @@ class PIMSLO(threading.Thread):
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
     def sync_usb(self):
-        detail_text_backup = self.detail_text.hide()
-        usb_text_backup = self.usb_text.hide()
+        detail_text_backup = self.detail_text.value
+        usb_text_backup = self.usb_text.value
         rclone_text_backup = self.rclone_text.value 
                 
         self.detail_text.value = ""
