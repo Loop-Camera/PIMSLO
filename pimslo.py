@@ -667,12 +667,9 @@ class PIMSLO(threading.Thread):
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
         
-        if hasattr(self, 'file_listbox'):
-            self.file_listbox.items = self.files
-            self.file_listbox.show()
-        else:
-            self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
-            self.file_listbox.text_color = "white"
+        
+        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
+        self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
         if self.file_listbox.items:  # Check if there are any items in the list
