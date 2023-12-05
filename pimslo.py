@@ -1442,21 +1442,19 @@ class PIMSLO(threading.Thread):
         
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
-        self.detail_text.hide()
-        self.usb_text.hide()
-        self.rclone_text.hide()
+        detail_text_backup = self.detail_text.value
+        usb_text_backup = self.usb_text.value
+        rclone_text_backup = self.rclone_text.value
         
-        rclone_title = Text(self.box1, color="white", grid=[
-            1, 1], text="RClone Sync", size=22)
-        rclone_title.text_color = "white"
-        status_text = Text(self.box2, color="white", grid=[
-                           1, 2], text="", size=20, width="fill", height="fill", align="top")
-        status_text.text_color = "white"
-        error_text = Text(self.box3, color="red", grid=[
-                              1, 3], text="", size=22, width="fill", height="fill", align="top")
-        error_text.text_color = "red"
-        
+        self.detail_text.value = ""
+        self.usb_text.value = ""
+        self.rclone_text.value = ""
+        self.detail_text.value = "RClone Sync"
+        self.usb_text.value = "Please Wait"
+        self.rclone_text.text_color = "red"
+        self.app.update()
         time.sleep(1)
+        
         self.clear_btn_1.bg = "white"
         print("(sync_rclone)Checking for Internet Connection")
         try:
@@ -1464,42 +1462,43 @@ class PIMSLO(threading.Thread):
             print("(sync_rclone)Internet Connection Found")
             self.wifi_error = False
             self.clear_btn_1.bg = "white"
+            self.app.update()
         except:
             self.clear_btn_1.bg = "red"
             self.clear_btn_2.bg = "red"
             self.clear_btn_3.bg = "red"
             self.clear_btn_4.bg = "red"
             self.clear_btn_5.bg = "red"
+            self.app.update()
             print("(sync_rclone)No Internet Connection Found")
-            error_text.value = "ERROR:No Internet Connection"
+            self.rclone_text.value = "ERROR:No Internet Connection"
             self.wifi_error = True
+            self.app.update()
             time.sleep(1)
-            error_text.value = "Connect via config server & try again"
+            self.rclone_text.value = "Connect via config server & try again"
+            self.app.update()
             time.sleep(2)
-            error_text.value = "Returning to Main Window"
+            self.rclone_text.value = "Returning to Main Window"
+            self.app.update()
             time.sleep(2)
             print("(sync_rclone)Hiding Upload Window")
-            time.sleep(2)
-            error_text.hide()
-            status_text.hide()
-            rclone_title.hide()
-            # self.box1.show()
-            # self.box2.show()
-            # self.box3.show()
-            self.detail_text.show()
-            self.usb_text.show()
-            self.rclone_text.show()
+            self.detail_text.value = detail_text_backup
+            self.usb_text.value = usb_text_backup
+            self.rclone_text.value = rclone_text_backup
+            self.rclone_text.text_color = "black"
             self.clear_btn_1.bg = "black"
             self.clear_btn_2.bg = "black"
             self.clear_btn_3.bg = "black"
             self.clear_btn_4.bg = "black"
             self.clear_btn_5.bg = "black"
+            self.app.update()
             self.interrupt = False
             return
 
         time.sleep(1)
         
-        rclone_title.value = "Uploading, please wait..."
+        self.detail_text.value = "Uploading, please wait..."
+        self.app.update()
 
         # Check to see if drive is mounted
         if path.ismount(self.drive_location):
@@ -1514,6 +1513,7 @@ class PIMSLO(threading.Thread):
             print("Upload Image(s) Command: " +
                 upload_recording_command)
             self.clear_btn_2.bg = "white"
+            self.app.update()
             
             upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
                                       self.video_final_dir,  str(self.drive_location) + date_str + "/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
@@ -1525,19 +1525,22 @@ class PIMSLO(threading.Thread):
 
                 if match_current_file:
                     current_file = int(match_current_file.group())
-                    status_text.value = f"Uploading file {current_file}/{self.file_count}"
+                    self.usb_text.value = f"Uploading file {current_file}/{self.file_count}"
                     self.clear_btn_3.bg = "white"
                     self.clear_btn_4.bg = "white"
+                    self.app.update()
                     time.sleep(0.5)
                 self.clear_btn_3.bg = "black"
                 self.clear_btn_4.bg = "black"
+                self.app.update()
                     
 
             # Handle errors
             error_message = upload_recording.stderr.read()
             if error_message:
                 print("Error:", error_message)
-                error_text.value = f"ERROR: {error_message}"
+                self.rclone_text.value = f"ERROR: {error_message}"
+                self.app.update()
             upload_recording.wait()
             time.sleep(2)
         else:
@@ -1547,51 +1550,46 @@ class PIMSLO(threading.Thread):
             self.clear_btn_3.bg = "red"
             self.clear_btn_4.bg = "red"
             self.clear_btn_5.bg = "red"
-            error_text.value ="ERROR:No Drive Mounted"
+            self.rclone_text.value ="ERROR:No Drive Mounted"
+            self.app.update()
             time.sleep(1)
-            error_text.value = "Fix via config server and try again"
+            self.rclone_text.value = "Fix via config server and try again"
+            self.app.update()
             time.sleep(1)
-            error_text.value = "Returning to Main Window"
+            self.rclone_text.value = "Returning to Main Window"
+            self.app.update()
             time.sleep(2)
             print("Hiding Upload Window")
-            error_text.hide()
-            status_text.hide()
-            rclone_title.hide()
-            self.box1.show()
-            self.box2.show()
-            self.box3.show()
-            self.detail_text.show()
-            self.usb_text.show()
-            self.rclone_text.show()
+            self.detail_text.value = detail_text_backup
+            self.usb_text.value = usb_text_backup
+            self.rclone_text.value = rclone_text_backup
+            self.rclone_text.text_color = "black"
             self.clear_btn_1.bg = "black"
             self.clear_btn_2.bg = "black"
             self.clear_btn_3.bg = "black"
             self.clear_btn_4.bg = "black"
             self.clear_btn_5.bg = "black"
-            
+            self.app.update()
             self.interrupt = False
             return
 
         self.clear_btn_5.bg = "white"
-        status_text = "Upload Finished!"
+        self.usb_text = "Upload Finished!"
+        self.app.update()
         time.sleep(1)
-        status_text.value = "Returning to Main Window"
+        self.usb_text.value = "Returning to Main Window"
+        self.app.update()
         time.sleep(2)
-        error_text.hide()
-        status_text.hide()
-        rclone_title.hide()
-        self.box1.show()
-        self.box2.show()
-        self.box3.show()
-        self.detail_text.show()
-        self.usb_text.show()
-        self.rclone_text.show()
+        self.detail_text.value = detail_text_backup
+        self.usb_text.value = usb_text_backup
+        self.rclone_text.value = rclone_text_backup
+        self.rclone_text.text_color = "black"
         self.clear_btn_1.bg = "black"
         self.clear_btn_2.bg = "black"
         self.clear_btn_3.bg = "black"
         self.clear_btn_4.bg = "black"
         self.clear_btn_5.bg = "black"
-        
+        self.app.update()
         self.interrupt = False
         return
 
