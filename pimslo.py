@@ -639,10 +639,10 @@ class PIMSLO(threading.Thread):
             self.close_gallery_btn.text_color = "white"
 
         # Step 2: Display the loading message
-        loading_box = Box(self.preview_area, layout="grid",
+        self.loading_box = Box(self.preview_area, layout="grid",
                           width="fill", grid=[1, 0], align="left")
-        loading_text = Text(loading_box, grid=[1, 0], text="...Loading Gallery...", color="white", size=26)
-        loading_text.text_color = "white"
+        self.loading_text = Text(self.loading_box, grid=[1, 0], text="...Loading Gallery...", color="white", size=26)
+        self.loading_text.text_color = "white"
         
         # List only .mp4 and .gif files in the directory
         self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
@@ -665,7 +665,7 @@ class PIMSLO(threading.Thread):
                     subprocess.run(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path], check=True)
 
         # Step 3: Hide the loading message after previews are generated
-        loading_text.hide()
+        self.loading_text.hide()
         
         if hasattr(self, 'file_listbox'):
             self.file_listbox.items = self.files
@@ -692,6 +692,7 @@ class PIMSLO(threading.Thread):
         self.close_gallery_btn.hide()
         if hasattr(self, 'file_listbox'):
             self.file_listbox.hide()
+        self.loading_box.hide()
         self.preview_placeholder.hide()
         if hasattr(self, 'preview_picture'):
             self.preview_picture.hide()
