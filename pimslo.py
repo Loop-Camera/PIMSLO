@@ -1014,51 +1014,29 @@ class PIMSLO(threading.Thread):
             if self.current_file_index > 0:
                 self.current_file_index -= 1
 
-    def next_file(self):
-        # Navigate to the next file in the list
+    def next_file(self, skip_count=1):
+        # Navigate to the next file in the list, skipping 'skip_count' files
         if len(self.file_listbox.items) != 0:
-            if self.current_file_index < len(self.file_listbox.items) - 1:
-                self.current_file_index += 1
-                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
-                    print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
-                    self.next_file()
-                else:
-                    self.file_listbox.value = self.file_listbox.items[self.current_file_index]
-                    self.scroll_listbox_to_current_index()
-                    self.show_preview(self.file_listbox.value)
+            self.current_file_index = (self.current_file_index + skip_count) % len(self.file_listbox.items)
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+                print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
+                self.next_file()
             else:
-                self.current_file_index = 0
-                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
-                    print("(next_file)Skipping Empty File",
-                          self.file_listbox.items[self.current_file_index])
-                    self.next_file()
-                else:
-                    self.file_listbox.value = self.file_listbox.items[self.current_file_index]
-                    self.scroll_listbox_to_current_index()
-                    self.show_preview(self.file_listbox.value)
-
-    def previous_file(self):
-        # Navigate to the previous file in the list
-        if len(self.file_listbox.items) != 0:
-            if self.current_file_index > 0:
-                self.current_file_index -= 1
-                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
-                    print("(previous_file)Skipping Empty File",
-                          self.file_listbox.items[self.current_file_index])
-                    self.previous_file()
                 self.file_listbox.value = self.file_listbox.items[self.current_file_index]
                 self.scroll_listbox_to_current_index()
                 self.show_preview(self.file_listbox.value)
+            
+    def previous_file(self, skip_count=1):
+        # Navigate to the previous file in the list, skipping 'skip_count' files
+        if len(self.file_listbox.items) != 0:
+            self.current_file_index = (self.current_file_index - skip_count) % len(self.file_listbox.items)
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+                print("(previous_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
+                self.previous_file(skip_count)
             else:
-                self.current_file_index = len(self.file_listbox.items) - 1
-                if (os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0):
-                    print("(previous_file)Skipping  Empty File",
-                          self.file_listbox.items[self.current_file_index])
-                    self.previous_file()
                 self.file_listbox.value = self.file_listbox.items[self.current_file_index]
                 self.scroll_listbox_to_current_index()
                 self.show_preview(self.file_listbox.value)
-
 
     def scroll_listbox_to_current_index(self):
         if hasattr(self, 'file_listbox') and self.file_listbox.items:
@@ -2127,10 +2105,28 @@ class PIMSLO(threading.Thread):
             if interrupted:
                 if current_value != self.previous_value:
                     if(self.gallery):
-                        if(self.previous_value < current_value):
-                            self.previous_file()
-                        else:
-                            self.next_file()
+                        if(self.previous_value + 20 < current_value):
+                            # go back 5 files
+                            self.previous_file(5)
+                        elif(self.previous_value - 20 > current_value):
+                            # skip 5 files
+                            self.next_file(5)
+                        elif(self.previous_value + 16 < current_value):
+                            # go back 4 files
+                            self.previous_file(4)
+                        elif(self.previous_value - 16 > current_value):
+                            # skip 4 files
+                            self.next_file(4)
+                        elif(self.previous_value + 8 < current_value):
+                            # go back 2 files
+                            self.previous_file(2)
+                        elif(self.previous_value - 8 > current_value):
+                            # skip 2 files
+                            self.next_file(2)
+                        elif(self.previous_value + 5 < current_value):
+                            self.previous_file(1)
+                        elif(self.previous_value - 5 > current_value):
+                            self.next_file(1)
                     elif hasattr(self, 'framerate_label'):
                         if(self.framerate_label.visible):
                             if(self.previous_value < current_value):
