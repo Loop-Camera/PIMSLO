@@ -1002,7 +1002,7 @@ class PIMSLO(threading.Thread):
         self.files = []
         self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1,1], width=175, height=310, command=self.show_preview)
         self.file_listbox.text_color = "white"
-        self.preview_area.show()
+        self.app.update()
 
     def delete_file(self):
         # Delete the selected file and update the list
@@ -1492,7 +1492,6 @@ class PIMSLO(threading.Thread):
             self.clear_btn_4.bg = "black"
             self.clear_btn_5.bg = "black"
             self.app.update()
-            self.interrupt = False
             return
 
         time.sleep(1)
@@ -1568,7 +1567,6 @@ class PIMSLO(threading.Thread):
             self.clear_btn_4.bg = "black"
             self.clear_btn_5.bg = "black"
             self.app.update()
-            self.interrupt = False
             return
         self.clear_btn_4.bg = "white"
         self.clear_btn_5.bg = "white"
@@ -1588,7 +1586,6 @@ class PIMSLO(threading.Thread):
         self.clear_btn_4.bg = "black"
         self.clear_btn_5.bg = "black"
         self.app.update()
-        self.interrupt = False
         return
 
     def update_battery_text(self):
