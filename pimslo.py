@@ -541,10 +541,10 @@ class PIMSLO(threading.Thread):
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
             self.rclone_text.text_color = "black"
         else:
-            self.usb_btn = PushButton(self.side_buttons, text="", grid=[
+            self.usb_btn = PushButton(self.side_buttons, text="-", grid=[
                 1, 1], width=10, height=5)
             self.usb_btn.text_color = "white"
-            self.rclone_btn = PushButton(self.side_buttons, text="", grid=[
+            self.rclone_btn = PushButton(self.side_buttons, text="-", grid=[
                                     1, 2], width=10, height=5)
             self.rclone_btn.text_color = "white"
             self.usb_text = Text(self.box2, text="Add Photos to Enable Sync", grid=[
@@ -1386,6 +1386,7 @@ class PIMSLO(threading.Thread):
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
     def sync_usb(self):
+        current_count = 0
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
         rclone_text_backup = self.rclone_text.value 
@@ -1407,11 +1408,35 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = "Syncing..."
             self.app.update()
             time.sleep(1)
-            sync_usb = Popen(['rsync', '-avzP', '--update', '--append',
-                                    self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"])
-            self.clear_btn_3.bg = "white"
-            self.app.update()
-            sync_usb.wait()
+            sync_usb_func = Popen(['rsync', '-avzP', '--update', '--append',
+                                    self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            # Process output in real-time
+            for line in iter(sync_usb_func.stdout.readline, ""):
+                print(line, end='')  # Optionally print rsync output to console
+
+                match_current_file = re.search(
+                    r'final/\d{8}_\d{6}\.(gif|mp4)', line)
+
+                if match_current_file:
+                    current_count += 1
+                    current_file = match_current_file.group().replace("final/", "")
+                    # remove "final/" from the current_file text
+                    self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
+                    self.clear_btn_4.bg = "white"
+                    self.app.update()
+                    time.sleep(0.5)
+                self.clear_btn_4.bg = "black"
+                self.app.update()
+
+            # Handle errors
+            error_message = sync_usb_func.stderr.read()
+            if error_message:
+                print("Error:", error_message)
+                self.rclone_text.value = f"{error_message}"
+                self.app.update()
+            sync_usb_func.wait()
+            time.sleep(2)
+            
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
             self.usb_text.value = "Success!"
@@ -1516,17 +1541,19 @@ class PIMSLO(threading.Thread):
             self.clear_btn_3.bg = "white"
             self.app.update()
             
-            upload_recording = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
+            upload_recording_func = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
                                       self.video_final_dir,  str(self.drive_location) + date_str + "/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            
             # Process output in real-time
-            for line in iter(upload_recording.stdout.readline, ""):
+            for line in iter(upload_recording_func.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
 
-                match_current_file = re.search(r'final/\d{8}_\d{6}\.gif', line)
+                match_current_file = re.search(r'final/\d{8}_\d{6}\.(gif|mp4)', line)
 
                 if match_current_file:
                     current_count += 1
-                    current_file = match_current_file.group()
+                    current_file = match_current_file.group().replace("final/", "")
+                    # remove "final/" from the current_file text
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
@@ -1535,13 +1562,14 @@ class PIMSLO(threading.Thread):
                 self.app.update()
                     
             # Handle errors
-            error_message = upload_recording.stderr.read()
+            error_message = upload_recording_func.stderr.read()
             if error_message:
                 print("Error:", error_message)
                 self.rclone_text.value = f"{error_message}"
                 self.app.update()
-            upload_recording.wait()
+            upload_recording_func.wait()
             time.sleep(2)
+            current_count = 0
         else:
             print("No Drive Mounted, Please Mount Drive")
             self.clear_btn_1.bg = "red"
