@@ -1424,7 +1424,7 @@ class PIMSLO(threading.Thread):
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
-                    time.sleep(0.5)
+                    time.sleep(1)
                 self.clear_btn_4.bg = "black"
                 self.app.update()
 
@@ -1435,12 +1435,13 @@ class PIMSLO(threading.Thread):
                 self.rclone_text.value = f"{error_message}"
                 self.app.update()
             sync_usb_func.wait()
-            time.sleep(2)
+            time.sleep(1)
             
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
             self.usb_text.value = "Success!"
             self.app.update()
+            time.sleep(2)
         else:
             print("Hiding USB Window")
             self.usb_text.value = "No USB Drive Found"
@@ -1463,6 +1464,7 @@ class PIMSLO(threading.Thread):
         self.clear_btn_4.bg = "black"
         self.clear_btn_5.bg = "black"
         self.app.update()
+        time.sleep(0.25)
         return
 
         
