@@ -1532,17 +1532,15 @@ class PIMSLO(threading.Thread):
             if not path.exists( str(self.drive_location) + date_str):
                 # If it doesn't exist, create it using POpen
                 Popen(['mkdir', str(self.drive_location) + date_str])
-            upload_recording_command = "rsync -avzP --update --append --remove-source-files" + \
-                str(self.video_final_dir
-                    ) + str(self.drive_location) + date_str + "/"
+            upload_recording_command = ['rsync', '-avzP', '--update', '--append',
+                                      self.video_final_dir,  str(self.drive_location) + date_str + "/"]
             print("Upload Image(s) Command: " +
                 upload_recording_command)
             self.clear_btn_2.bg = "white"
             self.clear_btn_3.bg = "white"
             self.app.update()
             
-            upload_recording_func = Popen(['rsync', '-avzP', '--update', '--append', '--remove-source-files',
-                                      self.video_final_dir,  str(self.drive_location) + date_str + "/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            upload_recording_func = Popen(upload_recording_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             
             # Process output in real-time
             for line in iter(upload_recording_func.stdout.readline, ""):
