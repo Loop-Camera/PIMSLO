@@ -1534,8 +1534,7 @@ class PIMSLO(threading.Thread):
                 Popen(['mkdir', str(self.drive_location) + date_str])
             upload_recording_command = ['rsync', '-avzP', '--update', '--append',
                                       self.video_final_dir,  str(self.drive_location) + date_str + "/"]
-            print("Upload Image(s) Command: " +
-                upload_recording_command)
+            print("Upload Image(s) Command: " + ' '.join(upload_recording_command))
             self.clear_btn_2.bg = "white"
             self.clear_btn_3.bg = "white"
             self.app.update()
