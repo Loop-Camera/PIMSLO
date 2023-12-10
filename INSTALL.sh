@@ -66,6 +66,17 @@ curl -sL https://install.raspap.com | bash
 # netcat
 sudo apt-get install -y netcat
 
+# mDNS
+sudo apt install avahi-daemon
+sudo systemctl enable avahi-daemon
+
+# Install HTTPS Certificates
+mkdir -p ~/certs
+openssl genrsa -out ~/certs/server.key 2048
+openssl req -new -key ~/certs/server.key -out ~/certs/server.csr -subj "/C=US/ST=California/L=San Francisco/O=My Company/CN=$(hostname).local"
+openssl req -text -noout -in ~/certs/server.csr 
+openssl x509 -req -days 365 -in ~/certs/server.csr -signkey ~/certs/server.key -out ~/certs/server.crt
+
 # Install pimslo.sh via pm2
 echo  "[DEBUG]:Install Pimslo"
 sudo apt-get install -y pm2

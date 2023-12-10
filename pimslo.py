@@ -676,8 +676,6 @@ class PIMSLO(threading.Thread):
             self.current_file_index = 0  # Set the current file index to the first file
             self.show_preview(self.file_listbox.value)  # Display the preview for the first file
         
-        self.preview_placeholder = Text(
-            self.preview_area, text="", grid=[2, 1])
             
     def close_gallery(self):
         self.gallery_title.hide()
@@ -688,11 +686,8 @@ class PIMSLO(threading.Thread):
         self.close_gallery_btn.hide()
         self.file_listbox.hide()
         self.loading_box.hide()
-        self.preview_placeholder.hide()
         if hasattr(self, 'preview_picture'):
-            self.preview_picture.hide()
-        if not hasattr(self, 'preview_placeholder'):
-            self.preview_placeholder.hide()
+            self.preview_picture.hide()            
         self.clear_btn_1.hide()
         self.clear_btn_2.hide()
         self.clear_btn_3.hide()
@@ -1066,7 +1061,14 @@ class PIMSLO(threading.Thread):
 
         # Destroy existing preview, if it exists
         if hasattr(self, 'preview_picture'):
-            self.preview_picture.destroy()
+            try:
+                self.preview_picture.destroy()
+            except ValueError:
+                pass
+            except AttributeError:
+                pass
+            finally:
+                self.preview_picture = None
 
         # Function to check if file exists and is not empty
         def file_exists_and_not_empty(file_path):
@@ -1083,31 +1085,23 @@ class PIMSLO(threading.Thread):
 
         if preview_path:
             try:
-                if hasattr(self, 'preview_placeholder'):
-                    self.preview_placeholder.hide()  # Hide placeholder text when showing image
-
                 self.preview_picture = PushButton(
                     self.preview_area, image=preview_path, width=450, height=300, grid=[2, 1])
                 self.preview_picture.command = lambda: self.play_video(file_name)
             except utilities.GUIZeroException as e:
                 # Handle the exception if the image cannot be loaded
                 print(f"Error loading image: {e}")
-                self.show_preview_placeholder()
-        else:
-            # If preview doesn't exist, show a default placeholder or message
-            self.show_preview_placeholder()
+                if hasattr(self, 'preview_picture'):
+                    try:
+                        self.preview_picture.destroy()
+                    except ValueError:
+                        pass
+                    except AttributeError:
+                        pass
+                    finally:
+                        self.preview_picture = None
+        self.app.update()
 
-    def show_preview_placeholder(self):
-        # Show a default placeholder or message when preview is unavailable
-        if hasattr(self, 'preview_picture'):
-            self.preview_picture.hide()
-        if not hasattr(self, 'preview_placeholder'):
-            self.preview_placeholder = PushButton(self.preview_area, text="Preview Unavailable", width=450, height=300, grid=[
-                                                  2, 1])
-        else:
-            self.preview_placeholder.text = "Preview Unavailable"
-            self.preview_placeholder.text_color = "white"
-            self.preview_placeholder.show()
     
     def start_wifi_window(self):
         self.wifi_window = Window(self.app, bg="black", height=300,
