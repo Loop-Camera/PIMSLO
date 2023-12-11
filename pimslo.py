@@ -247,6 +247,20 @@ class PIMSLO(threading.Thread):
         GPIO.setup(17, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
         print("Setup Complete")
     
+    def show_clearbtn(self):
+        self.clear_btn_1.show()
+        self.clear_btn_2.show()
+        self.clear_btn_3.show()
+        self.clear_btn_4.show()
+        self.clear_btn_5.show()
+
+    def hide_clearbtn(self):
+        self.clear_btn_1.hide()
+        self.clear_btn_2.hide()
+        self.clear_btn_3.hide()
+        self.clear_btn_4.hide()
+        self.clear_btn_5.hide()
+        
     def reset_config(self):
         # Reset the current active config
         pimslo_config = read_file(PIMSLO_CONFIG_FILE)
@@ -602,11 +616,7 @@ class PIMSLO(threading.Thread):
             self.delete_btn.show()
             self.delete_all_btn.show()
             self.close_gallery_btn.show()
-            self.clear_btn_1.show()
-            self.clear_btn_2.show()
-            self.clear_btn_3.show()
-            self.clear_btn_4.show()
-            self.clear_btn_5.show()
+            self.show_clearbtn()
         else:
             self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
                                   1, 1], width=10, height=2)
@@ -688,11 +698,7 @@ class PIMSLO(threading.Thread):
         self.loading_box.hide()
         if hasattr(self, 'preview_picture'):
             self.preview_picture.hide()            
-        self.clear_btn_1.hide()
-        self.clear_btn_2.hide()
-        self.clear_btn_3.hide()
-        self.clear_btn_4.hide()
-        self.clear_btn_5.hide()
+        self.hide_clearbtn()
         
         # Destroy the gallery window
         self.show_buttons()
@@ -719,11 +725,7 @@ class PIMSLO(threading.Thread):
         
         if hasattr(self, 'image_config_title'):
             self.image_config_title.show()
-            self.clear_btn_1.show()
-            self.clear_btn_2.show()
-            self.clear_btn_3.show()
-            self.clear_btn_4.show()
-            self.clear_btn_5.show()
+            self.show_clearbtn()
             self.aspect_ratio_btn.show()
             self.resolution_btn.show()
             self.loop_btn.show()
@@ -940,11 +942,7 @@ class PIMSLO(threading.Thread):
             
     def close_image_config_window(self):
         self.image_config_title.hide()
-        self.clear_btn_1.hide()
-        self.clear_btn_2.hide()
-        self.clear_btn_3.hide()
-        self.clear_btn_4.hide()
-        self.clear_btn_5.hide()
+        self.hide_clearbtn()
         self.aspect_ratio_btn.hide()
         self.resolution_btn.hide()
         self.loop_btn.hide()
@@ -2110,11 +2108,7 @@ class PIMSLO(threading.Thread):
         self.analog_gain_button.show()
         self.brightness_button.show()
         self.wifi_status_button.show()
-        self.clear_btn_1.hide()
-        self.clear_btn_2.hide()
-        self.clear_btn_3.hide()
-        self.clear_btn_4.hide()
-        self.clear_btn_5.hide()
+        self.hide_clearbtn()
         self.show_buttons()
         self.interrupt = False
         
