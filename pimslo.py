@@ -260,6 +260,19 @@ class PIMSLO(threading.Thread):
         self.clear_btn_3.hide()
         self.clear_btn_4.hide()
         self.clear_btn_5.hide()
+
+    def error_clearbtn(self):
+        self.clear_btn_1.bg = "red"
+        self.clear_btn_2.bg = "red"
+        self.clear_btn_3.bg = "red"
+        self.clear_btn_4.bg = "red"
+        self.clear_btn_5.bg = "red"
+    def reset_clearbtn(self):
+        self.clear_btn_1.bg = "black"
+        self.clear_btn_2.bg = "black"
+        self.clear_btn_3.bg = "black"
+        self.clear_btn_4.bg = "black"
+        self.clear_btn_5.bg = "black"
         
     def reset_config(self):
         # Reset the current active config
@@ -511,11 +524,7 @@ class PIMSLO(threading.Thread):
             4, 1], width=15, height=2)
         self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
                                 5, 1], width=12, height=2)
-        self.clear_btn_1.bg = "black"
-        self.clear_btn_2.bg = "black"
-        self.clear_btn_3.bg = "black"
-        self.clear_btn_4.bg = "black"
-        self.clear_btn_5.bg = "black"
+        self.reset_clearbtn()
         
         gif_count = len(glob.glob(os.path.join(
             self.video_final_dir, "**", "*.gif"), recursive=True))
@@ -1437,11 +1446,7 @@ class PIMSLO(threading.Thread):
         else:
             print("Hiding USB Window")
             self.usb_text.value = "No USB Drive Found"
-            self.clear_btn_1.bg = "red"
-            self.clear_btn_2.bg = "red"
-            self.clear_btn_3.bg = "red"
-            self.clear_btn_4.bg = "red"
-            self.clear_btn_5.bg = "red"
+            self.error_clearbtn()
             self.app.update()
             time.sleep(1)
             print("No USB Drive Found")
@@ -1450,11 +1455,7 @@ class PIMSLO(threading.Thread):
         self.usb_text.value = usb_text_backup
         self.rclone_text.value = rclone_text_backup
 
-        self.clear_btn_1.bg = "black"
-        self.clear_btn_2.bg = "black"
-        self.clear_btn_3.bg = "black"
-        self.clear_btn_4.bg = "black"
-        self.clear_btn_5.bg = "black"
+        self.reset_clearbtn()
         self.app.update()
         time.sleep(0.25)
         return
@@ -1484,11 +1485,7 @@ class PIMSLO(threading.Thread):
             self.clear_btn_1.bg = "white"
             self.app.update()
         except:
-            self.clear_btn_1.bg = "red"
-            self.clear_btn_2.bg = "red"
-            self.clear_btn_3.bg = "red"
-            self.clear_btn_4.bg = "red"
-            self.clear_btn_5.bg = "red"
+            self.error_clearbtn()
             self.app.update()
             print("(sync_rclone)No Internet Connection Found")
             self.rclone_text.value = "ERROR:No Internet Connection"
@@ -1506,11 +1503,7 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = usb_text_backup
             self.rclone_text.value = rclone_text_backup
             self.rclone_text.text_color = "black"
-            self.clear_btn_1.bg = "black"
-            self.clear_btn_2.bg = "black"
-            self.clear_btn_3.bg = "black"
-            self.clear_btn_4.bg = "black"
-            self.clear_btn_5.bg = "black"
+            self.reset_clearbtn()
             self.app.update()
             return
 
@@ -1563,11 +1556,7 @@ class PIMSLO(threading.Thread):
             current_count = 0
         else:
             print("No Drive Mounted, Please Mount Drive")
-            self.clear_btn_1.bg = "red"
-            self.clear_btn_2.bg = "red"
-            self.clear_btn_3.bg = "red"
-            self.clear_btn_4.bg = "red"
-            self.clear_btn_5.bg = "red"
+            self.error_clearbtn()
             self.rclone_text.value ="ERROR:No Drive Mounted"
             self.app.update()
             time.sleep(1)
@@ -1582,11 +1571,7 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = usb_text_backup
             self.rclone_text.value = rclone_text_backup
             self.rclone_text.text_color = "black"
-            self.clear_btn_1.bg = "black"
-            self.clear_btn_2.bg = "black"
-            self.clear_btn_3.bg = "black"
-            self.clear_btn_4.bg = "black"
-            self.clear_btn_5.bg = "black"
+            self.reset_clearbtn()
             self.app.update()
             return
         self.clear_btn_4.bg = "white"
@@ -1601,11 +1586,7 @@ class PIMSLO(threading.Thread):
         self.usb_text.value = usb_text_backup
         self.rclone_text.value = rclone_text_backup
         self.rclone_text.text_color = "black"
-        self.clear_btn_1.bg = "black"
-        self.clear_btn_2.bg = "black"
-        self.clear_btn_3.bg = "black"
-        self.clear_btn_4.bg = "black"
-        self.clear_btn_5.bg = "black"
+        self.reset_clearbtn()
         self.app.update()
         return
 
@@ -2060,11 +2041,7 @@ class PIMSLO(threading.Thread):
             4, 1], width=15, height=2)
         self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
             5, 1], width=12, height=2)
-        self.clear_btn_1.bg = "black"
-        self.clear_btn_2.bg = "black"
-        self.clear_btn_3.bg = "black"
-        self.clear_btn_4.bg = "black"
-        self.clear_btn_5.bg = "black"
+        self.reset_clearbtn()
         step_text = Text(self.preview_area, color="white", text="GIF:", size=18, grid=[1,1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
