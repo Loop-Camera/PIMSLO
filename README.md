@@ -33,6 +33,16 @@ You can always run the application manually as well
 DISPLAY=:0 python3 /home/pi/PIMSLO/pimslo.py
 ```
 
+## Web Interface
+The web interface is available at http://pimslo.local
+Username: admin
+Password: pimslo
+
+## Wireless AP
+The wireless AP should be displayed as 
+SSID:Pimslo
+Passphrase:pimslo123
+
 ## Various Features and To-do list
   - Videos
 

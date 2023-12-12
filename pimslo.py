@@ -26,40 +26,71 @@ import adafruit_ads1x15.ads1115 as ADS
 from adafruit_ads1x15.analog_in import AnalogIn
 import RPi.GPIO as GPIO
 import json
+import random
 
 global BATTERY
 interrupt_lock = threading.Lock()
 
 PIMSLO_CONFIG_FILE = '/home/pi/.config/PIMSLO/pimslo.conf'
 
+# Your provided functions for reading and saving JSON
 def read_file(path):
     """function to read a dictionary file"""
     try:
         with open(path) as f:
-            file = f.read()
-            data = json.loads(file)
+            data = json.load(f)
             f.close()
     except Exception as e:
         print("ERROR:(read_file) No Data", e)
-        data = ""
-
+        data = {}
     return data
+
 
 def save_file(path, data):
     """function to save data to a dictionary file"""
-    print("(save_file)Saving the Following Path:"+path)
+    print("(save_file) Saving the Following Path: " + path)
     print(data)
     try:
         with open(path, 'w') as f:
-            json.dump(data, f)
+            json.dump(data, f, indent=4)
             f.close()
     except Exception as e:
         print("ERROR:(save_file) No Data", e)
-        data = e
-        
+
+# Function to get the capitalized hostname
+def get_hostname():
+    hostname = socket.gethostname()
+    return hostname.upper()
+
+# Function to read and increment the photo number
+
+
+def read_and_increment_photo_number(config):
+    try:
+        photo_number = config.get("photo_number", None)
+        if photo_number is None:
+            raise ValueError("Photo number not found in config")
+
+        config["photo_number"] = photo_number + 1
+        save_file(PIMSLO_CONFIG_FILE, config)
+        return photo_number
+
+    except Exception as e:
+        print("Error:", e)
+        # Return a random number within an appropriate range if there's an error
+        return random.randint(1, 999999)
+
+
 # Local Config File
 default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
+
+# Function to create the filename
+def create_filename(hostname):
+    photo_number = read_and_increment_photo_number(config)
+    filename = f"{hostname}{photo_number:06}"
+    print("Generated Filename:", filename)
+    return filename
 
 def extract_timestamp(filename):
     # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
@@ -201,6 +232,7 @@ class PIMSLO(threading.Thread):
             config["gif_framerate"] = 4
             config["loop_count"] = 8
         
+        self.hostname = get_hostname()
         self.recording = False
         self.current_file_index = 0
         self.current_date = time.strftime("%Y%m%d_%H%M%S")
@@ -321,7 +353,7 @@ class PIMSLO(threading.Thread):
         
         if(not self.photo):
             self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                           1, 1], width=10, height=2, command=self.bulk_process)
+                                           1, 1], width=10, height=2)
             self.photo_button.text_color = "black"
             self.photo_button.bg = "white"
             self.video_button = PushButton(self.top_menu, text="Video", grid=[
@@ -666,7 +698,7 @@ class PIMSLO(threading.Thread):
         # List only .mp4 and .gif files in the directory
         self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
         # Sort the files by the extracted timestamp, newest first
-        self.files.sort(key=extract_timestamp, reverse=True)
+        # self.files.sort(key=extract_timestamp, reverse=True)
         
         for file in self.files:
             if file.endswith(".mp4"):
@@ -1116,9 +1148,9 @@ class PIMSLO(threading.Thread):
         Text(self.wifi_window, color="white", grid=[
                 0, 1], text="SETUP YOUR PIMSLO\n\n", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 2], text="1. Connect to PIMSLO in \n your wifi settings\n PW: ChangeMe", size=15)
+            0, 2], text="1. Connect to PIMSLO in \n your wifi settings\n PW: pimslo123", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 3], text=f"2. Go to http://10.3.141.1 \nin your browser", size=15)
+            0, 3], text=f"2. Go to http://{self.hostname}.local \nin your browser", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 4], text="USER: admin", size=15)
         Text(self.wifi_window, color="white", grid=[
@@ -1855,7 +1887,7 @@ class PIMSLO(threading.Thread):
             time.sleep(0.25)
 
         return video_names
-
+    
     def extract_frames(self, video_names):
         for video_name in video_names:
             video_path = os.path.join(self.video_raw_dir, f"{video_name}.mp4")
@@ -1883,7 +1915,8 @@ class PIMSLO(threading.Thread):
                 for frame in frames:
                     f.write(f"file '{frame}'\n")
             print("(reorder_and_combine_frames)Making Final Video")
-            final_video_path = os.path.join(self.video_final_dir, f"{self.current_date}.mp4")
+            filename = create_filename(self.hostname)
+            final_video_path = os.path.join(self.video_final_dir, f"{filename}.mp4")
             subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(config["vid_framerate"])}" -y {final_video_path}', shell=True)
             # TODO: Create a Low Quality Preview GIF using the MP4
             # Return that, so the user can see what they did
@@ -2120,27 +2153,27 @@ class PIMSLO(threading.Thread):
             if interrupted:
                 if current_value != self.previous_value:
                     if(self.gallery):
-                        if(self.previous_value + 20 < current_value):
+                        if(self.previous_value + 16 < current_value):
                             # go back 5 files
                             self.previous_file(5)
-                        elif(self.previous_value - 20 > current_value):
+                        elif(self.previous_value - 16 > current_value):
                             # skip 5 files
                             self.next_file(5)
-                        elif(self.previous_value + 16 < current_value):
+                        elif(self.previous_value + 12 < current_value):
                             # go back 4 files
                             self.previous_file(4)
-                        elif(self.previous_value - 16 > current_value):
+                        elif(self.previous_value - 12 > current_value):
                             # skip 4 files
                             self.next_file(4)
-                        elif(self.previous_value + 8 < current_value):
+                        elif(self.previous_value + 6 < current_value):
                             # go back 2 files
                             self.previous_file(2)
-                        elif(self.previous_value - 8 > current_value):
+                        elif(self.previous_value - 6 > current_value):
                             # skip 2 files
                             self.next_file(2)
-                        elif(self.previous_value + 5 < current_value):
+                        elif(self.previous_value + 3 < current_value):
                             self.previous_file(1)
-                        elif(self.previous_value - 5 > current_value):
+                        elif(self.previous_value - 3 > current_value):
                             self.next_file(1)
                     elif hasattr(self, 'framerate_label'):
                         if(self.framerate_label.visible):
@@ -2226,7 +2259,8 @@ class PIMSLO(threading.Thread):
                 f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
 
         # Create a gif from the pictures
-        self.gif_path = os.path.join(self.video_final_dir, f"{self.current_date}.gif")
+        filename = create_filename(self.hostname)
+        self.gif_path = os.path.join(self.video_final_dir, f"{filename}.gif")
         if config["aspect_ratio"]== "16:9":
             crop_filter = "crop='ih*16/9:ih'"
         elif config["aspect_ratio"]== "4:3":
