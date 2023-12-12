@@ -1455,7 +1455,6 @@ class PIMSLO(threading.Thread):
         self.format_text.value = ""
         self.detail_text.value = "GIF+MP4 SYNC"
         self.usb_text.value = "Please Wait..."
-        self.rclone_text.text_color = "red"
         self.app.update()
         self.clear_btn_1.bg = "white"
         time.sleep(1)
@@ -1484,7 +1483,7 @@ class PIMSLO(threading.Thread):
                 input_path = os.path.join(self.video_final_dir, gif)
                 output_path = os.path.join(self.video_final_dir, mp4_version)
                 # Convert gif to mp4
-                subprocess.run(["ffmpeg", "-hide_banner", "-stream_loop", "9", "-i", input_path, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", output_path])
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-stream_loop", "9", "-i", input_path, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", output_path])
                 mp4_files.add(mp4_version)
                 self.clear_btn_3.bg = "black"
                 self.app.update()
@@ -1502,7 +1501,7 @@ class PIMSLO(threading.Thread):
                 input_path = os.path.join(self.video_final_dir, mp4)
                 output_path = os.path.join(self.video_final_dir, gif_version)
                 # Convert mp4 to gif
-                subprocess.run(["ffmpeg", "-i", input_path, output_path])
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", input_path, output_path])
                 gif_files.add(gif_version)
                 self.clear_btn_4.bg = "black"
                 self.app.update()
