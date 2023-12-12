@@ -600,18 +600,18 @@ class PIMSLO(threading.Thread):
             self.rclone_btn = PushButton(self.side_buttons, text="Rclone", grid=[
                                     1, 2], width=10, height=4, command=self.sync_rclone)
             self.rclone_btn.text_color = "white"
-            self.formats_btn = PushButton(self.side_buttons, text="MP4+GIF", grid=[
+            self.format_btn = PushButton(self.side_buttons, text="MP4+GIF", grid=[
                 1, 3], width=10, height=3, command=self.format_exports)
-            self.formats_btn.text_color = "white"
+            self.format_btn.text_color = "white"
             self.usb_text = Text(self.box2, text="Sync PIMSLO with connected USB", grid=[
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.usb_text.text_color = "black"
             self.rclone_text = Text(self.box3, text="Sync PIMSLO to Google Drive", grid=[
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.rclone_text.text_color = "black"
-            self.formats_text = Text(self.box4, text="Create Both MP4s and GIFs", grid=[
+            self.format_text = Text(self.box4, text="Create Both MP4s and GIFs", grid=[
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
-            self.formats_text.text_color = "black"
+            self.format_text.text_color = "black"
         else:
             self.usb_btn = PushButton(self.side_buttons, text="-", grid=[
                 1, 1], width=10, height=4)
@@ -619,18 +619,18 @@ class PIMSLO(threading.Thread):
             self.rclone_btn = PushButton(self.side_buttons, text="-", grid=[
                                     1, 2], width=10, height=4)
             self.rclone_btn.text_color = "white"
-            self.formats_btn = PushButton(self.side_buttons, text="-", grid=[
+            self.format_btn = PushButton(self.side_buttons, text="-", grid=[
                 1, 3], width=10, height=3)
-            self.formats_btn.text_color = "white"
+            self.format_btn.text_color = "white"
             self.usb_text = Text(self.box2, text="Add Photos to Enable Sync", grid=[
                                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.usb_text.text_color = "black"
             self.rclone_text = Text(self.box3, text="Add Photos to Enable Sync", grid=[
                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.rclone_text.text_color = "black"
-            self.formats_text = Text(self.box4, text="", grid=[
+            self.format_text = Text(self.box4, text="", grid=[
                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
-            self.formats_text.text_color = "black"
+            self.format_text.text_color = "black"
         self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
             1, 4], width=10, height=2, command=self.close_sync)
         self.close_sync_btn.text_color = "white"
@@ -640,7 +640,7 @@ class PIMSLO(threading.Thread):
         self.sync_title.destroy()
         self.usb_btn.destroy()
         self.rclone_btn.destroy()
-        self.formats_btn.destroy()
+        self.format_btn.destroy()
         self.close_sync_btn.destroy()
         self.box1.destroy()
         self.box2.destroy()
