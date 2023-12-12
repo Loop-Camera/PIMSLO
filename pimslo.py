@@ -67,7 +67,7 @@ def get_hostname():
 
 def read_and_increment_photo_number(config):
     try:
-        photo_number = config.get("photo_number", None)
+        photo_number =  config["photo_number"]
         if photo_number is None:
             raise ValueError("Photo number not found in config")
 
@@ -218,6 +218,11 @@ class PIMSLO(threading.Thread):
                     else:
                         print(
                             "Config vid_framerate is not set to a number over 1 and below 30")
+                    if int(pimslo_config['photo_number']) > 0 and int(pimslo_config['photo_number']) <= 1000000:
+                        config["photo_number"] = pimslo_config["photo_number"]
+                    else:
+                        print(
+                            "Config photo_number is not set to a number over 1 and below 1000000")
                     if int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
                         config["loop_count"] = pimslo_config["loop_count"]
                     else:
@@ -315,6 +320,7 @@ class PIMSLO(threading.Thread):
         pimslo_config['resolution'] = default_config['resolution']
         pimslo_config['format'] = default_config['format']
         pimslo_config['aspect_ratio'] = default_config['aspect_ratio']
+        pimslo_config['photo_number'] = default_config['photo_number']
         
         # Reset the local config
         config['loop_count'] = default_config['loop_count']
@@ -323,6 +329,7 @@ class PIMSLO(threading.Thread):
         config['resolution'] = default_config['resolution']
         config['format'] = default_config['format']
         config['aspect_ratio'] = default_config['aspect_ratio']
+        config['photo_number'] = default_config['photo_number']
 
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
@@ -1141,7 +1148,6 @@ class PIMSLO(threading.Thread):
                         self.preview_picture = None
         self.app.update()
 
-    
     def start_wifi_window(self):
         self.wifi_window = Window(self.app, bg="black", height=300,
                 width=250, layout="grid", title="WIFI SETTINGS")
