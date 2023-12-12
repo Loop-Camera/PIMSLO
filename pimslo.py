@@ -738,7 +738,7 @@ class PIMSLO(threading.Thread):
                     # Calculate midpoint
                     midpoint = duration / 2
                     print("Midpoint", midpoint)
-                    subprocess.run(["ffmpeg", "-hide_banner", "-i", video_path, "-vframes", "1", preview_path], check=True)
+                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel","error", "-i", video_path, "-vframes", "1", preview_path], check=True)
 
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
