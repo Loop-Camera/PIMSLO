@@ -2238,7 +2238,7 @@ class PIMSLO(threading.Thread):
         
         # Normalize the change to a full rotation of 16 notches
         # If change_in_value is negative, it means rotation in the opposite direction
-        rotation_percentage = (abs(change_in_value) / 16) * 100
+        rotation_percentage = (abs(change_in_value) / 15) * 100
         
         # Ensure the rotation percentage is within the bounds of 0 to 100
         rotation_percentage = max(0, min(100, rotation_percentage))
@@ -2256,7 +2256,7 @@ class PIMSLO(threading.Thread):
         
     def rotary_encoder_full_revolution(self):
         try:
-            time.sleep(0.7)
+            time.sleep(0.6)
             current_value = abs(int(self.encoder.position))
             with interrupt_lock:
                 interrupted = self.interrupt
@@ -2341,7 +2341,7 @@ class PIMSLO(threading.Thread):
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif ((current_value > self.previous_value + 16 ) or (current_value < self.previous_value - 16 )) or self.shutter or self.is_button_pressed() :
+            elif ((current_value > self.previous_value + 15 ) or (current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed() :
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
                     self.button_1.image = "./assets/imgs/red-100.png"
                 return True
