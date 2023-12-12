@@ -1156,13 +1156,13 @@ class PIMSLO(threading.Thread):
 
     def start_wifi_window(self):
         self.wifi_window = Window(self.app, bg="black", height=300,
-                width=250, layout="grid", title="WIFI SETTINGS")
+                width=350, layout="grid", title="WIFI SETTINGS")
         Text(self.wifi_window, color="white", grid=[
-                0, 1], text="SETUP YOUR PIMSLO\n\n", size=15)
+                0, 0], text="SETUP YOUR PIMSLO\n", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 2], text="1. Connect to PIMSLO in \n your wifi settings\n PW: pimslo123", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 3], text=f"2. Go to http://{self.hostname}.local \nin your browser", size=15)
+            0, 3], text=f"2. Go to http://{self.hostname.lower()}.local \nin your browser", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 4], text="USER: admin", size=15)
         Text(self.wifi_window, color="white", grid=[
@@ -2165,27 +2165,35 @@ class PIMSLO(threading.Thread):
             if interrupted:
                 if current_value != self.previous_value:
                     if(self.gallery):
-                        if(self.previous_value + 16 < current_value):
+                        if(self.previous_value + 14 < current_value):
                             # go back 5 files
+                            print("(rotary_encoder_full_revolution)previous_file(5)")
                             self.previous_file(5)
-                        elif(self.previous_value - 16 > current_value):
+                        elif(self.previous_value - 14 > current_value):
                             # skip 5 files
+                            print("(rotary_encoder_full_revolution)next_file(5)")
                             self.next_file(5)
-                        elif(self.previous_value + 12 < current_value):
+                        elif(self.previous_value + 10 < current_value):
                             # go back 4 files
+                            print("(rotary_encoder_full_revolution)previous_file(4)")
                             self.previous_file(4)
-                        elif(self.previous_value - 12 > current_value):
+                        elif(self.previous_value - 10 > current_value):
                             # skip 4 files
+                            print("(rotary_encoder_full_revolution)next_file(4)")
                             self.next_file(4)
                         elif(self.previous_value + 6 < current_value):
                             # go back 2 files
+                            print("(rotary_encoder_full_revolution)previous(2)")
                             self.previous_file(2)
                         elif(self.previous_value - 6 > current_value):
                             # skip 2 files
+                            print("(rotary_encoder_full_revolution)next_file(2)")
                             self.next_file(2)
-                        elif(self.previous_value + 3 < current_value):
+                        elif(self.previous_value + 2 < current_value):
+                            print("(rotary_encoder_full_revolution)previous(1)")
                             self.previous_file(1)
-                        elif(self.previous_value - 3 > current_value):
+                        elif(self.previous_value - 2 > current_value):
+                            print("(rotary_encoder_full_revolution)next_file(1)")
                             self.next_file(1)
                     elif hasattr(self, 'framerate_label'):
                         if(self.framerate_label.visible):
