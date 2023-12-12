@@ -92,6 +92,11 @@ def create_filename(hostname):
     print("Generated Filename:", filename)
     return filename
 
+def extract_number(file):
+    # Extract the numerical part of the filename
+    match = re.search(r'\d+', file)
+    return int(match.group()) if match else 0
+        
 def extract_timestamp(filename):
     # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
     timestamp_str = filename.split('.')[0]  # Remove the extension
@@ -704,8 +709,8 @@ class PIMSLO(threading.Thread):
         
         # List only .mp4 and .gif files in the directory
         self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
-        # Sort the files by the extracted timestamp, newest first
-        # self.files.sort(key=extract_timestamp, reverse=True)
+        # Sort the files in descending order based on the extracted number
+        self.files.sort(key=extract_number, reverse=True)
         
         for file in self.files:
             if file.endswith(".mp4"):
@@ -1044,6 +1049,7 @@ class PIMSLO(threading.Thread):
         print("(delete_all_files) All files deletes")
         self.files = []
         self.file_listbox.hide()
+        self.preview_picture.hide()
         self.app.update()
 
     def delete_file(self):
