@@ -544,7 +544,6 @@ class PIMSLO(threading.Thread):
         self.color_window = False
     
     def sync_btn_function(self):
-        
         print("(sync_btn_function) Initialize Sync Settings")
         with interrupt_lock:
             self.interrupt = True
@@ -577,7 +576,7 @@ class PIMSLO(threading.Thread):
         self.file_count = str(gif_count + mp4_count)
         
         self.sync_title = PushButton(self.side_buttons, text="SYNC", grid=[
-                                1, 0], width=10, height=4)
+                                1, 0], width=10, height=3)
         self.sync_title.text_color = "white"
         
         self.box1 = Box(self.side_buttons, layout="grid", 
@@ -586,6 +585,8 @@ class PIMSLO(threading.Thread):
                         grid=[0, 1])
         self.box3 = Box(self.side_buttons, layout="grid",
                         grid=[0, 2])
+        self.box4 = Box(self.side_buttons, layout="grid",
+                        grid=[0, 3])
         
         self.detail_text = Text(self.box1, text=self.file_count + " total items to Sync", grid=[
             0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
@@ -594,32 +595,42 @@ class PIMSLO(threading.Thread):
         
         if(self.file_count != "0"):
             self.usb_btn = PushButton(self.side_buttons, text="USB", grid=[
-                1, 1], width=10, height=5, command=self.sync_usb)
+                1, 1], width=10, height=4, command=self.sync_usb)
             self.usb_btn.text_color = "white"
             self.rclone_btn = PushButton(self.side_buttons, text="Rclone", grid=[
-                                    1, 2], width=10, height=5, command=self.sync_rclone)
+                                    1, 2], width=10, height=4, command=self.sync_rclone)
             self.rclone_btn.text_color = "white"
-            
+            self.formats_btn = PushButton(self.side_buttons, text="MP4+GIF", grid=[
+                1, 3], width=10, height=3, command=self.format_exports)
+            self.formats_btn.text_color = "white"
             self.usb_text = Text(self.box2, text="Sync PIMSLO with connected USB", grid=[
-                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.usb_text.text_color = "black"
-            
             self.rclone_text = Text(self.box3, text="Sync PIMSLO to Google Drive", grid=[
-                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.rclone_text.text_color = "black"
+            self.formats_text = Text(self.box4, text="Create Both MP4s and GIFs", grid=[
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
+            self.formats_text.text_color = "black"
         else:
             self.usb_btn = PushButton(self.side_buttons, text="-", grid=[
-                1, 1], width=10, height=5)
+                1, 1], width=10, height=4)
             self.usb_btn.text_color = "white"
             self.rclone_btn = PushButton(self.side_buttons, text="-", grid=[
-                                    1, 2], width=10, height=5)
+                                    1, 2], width=10, height=4)
             self.rclone_btn.text_color = "white"
+            self.formats_btn = PushButton(self.side_buttons, text="-", grid=[
+                1, 3], width=10, height=3)
+            self.formats_btn.text_color = "white"
             self.usb_text = Text(self.box2, text="Add Photos to Enable Sync", grid=[
-                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.usb_text.text_color = "black"
             self.rclone_text = Text(self.box3, text="Add Photos to Enable Sync", grid=[
-                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=3)
+                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.rclone_text.text_color = "black"
+            self.formats_text = Text(self.box4, text="", grid=[
+                0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
+            self.formats_text.text_color = "black"
         self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
             1, 3], width=10, height=3, command=self.close_sync)
         self.close_sync_btn.text_color = "white"
@@ -629,10 +640,12 @@ class PIMSLO(threading.Thread):
         self.sync_title.destroy()
         self.usb_btn.destroy()
         self.rclone_btn.destroy()
+        self.formats_btn.destroy()
         self.close_sync_btn.destroy()
         self.box1.destroy()
         self.box2.destroy()
         self.box3.destroy()
+        self.box4.destroy()
         self.clear_btn_1.destroy()
         self.clear_btn_2.destroy()
         self.clear_btn_3.destroy()
@@ -1430,15 +1443,96 @@ class PIMSLO(threading.Thread):
         self.resolution_text.value = f"Resolution: {self.resolution_options.value}"
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
+    def format_exports(self):
+        current_count = 0
+        detail_text_backup = self.detail_text.value
+        usb_text_backup = self.usb_text.value
+        rclone_text_backup = self.rclone_text.value
+        format_text_backup = self.format_text.value
+        self.detail_text.value = ""
+        self.usb_text.value = ""
+        self.rclone_text.value = ""
+        self.format_text.value = ""
+        self.detail_text.value = "GIF+MP4 SYNC"
+        self.usb_text.value = "Please Wait..."
+        self.rclone_text.text_color = "red"
+        self.app.update()
+        self.clear_btn_1.bg = "white"
+        time.sleep(1)
+        
+        # List all files in the directory
+        files = os.listdir(self.video_final_dir)
+
+        # Create sets for existing gif and mp4 files
+        gif_files = set(f for f in files if f.endswith('.gif'))
+        mp4_files = set(f for f in files if f.endswith('.mp4'))
+        print(f"(format_exports) GIF Files:{len(gif_files)}")
+        print(f"(format_exports) MP4 Files:{len(mp4_files)}")
+        total_files = len(gif_files) + len(mp4_files)
+        self.usb_text.value = "Syncing..."
+        self.clear_btn_2.bg = "white"
+        self.app.update()
+        # Iterate over gif files to ensure mp4 version exists
+        for gif in gif_files:
+            base_name = os.path.splitext(gif)[0]
+            mp4_version = base_name + ".mp4"
+            self.clear_btn_3.bg = "white"
+            current_count += 1
+            self.usb_text.value = f"{current_count}/{total_files}:{mp4_version}"
+            self.app.update()
+            if mp4_version not in mp4_files:
+                input_path = os.path.join(self.video_final_dir, gif)
+                output_path = os.path.join(self.video_final_dir, mp4_version)
+                # Convert gif to mp4
+                subprocess.run(["ffmpeg", "-hide_banner", "-stream_loop", "9", "-i", input_path, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", output_path])
+                mp4_files.add(mp4_version)
+                self.clear_btn_3.bg = "black"
+                self.app.update()
+                
+        self.clear_btn_3.bg = "white"
+        # Iterate over mp4 files to ensure gif version exists
+        for mp4 in mp4_files:
+            base_name = os.path.splitext(mp4)[0]
+            gif_version = base_name + ".gif"
+            self.clear_btn_4.bg = "white"
+            current_count += 1
+            self.usb_text.value = f"{current_count}/{total_files}:{mp4_version}"
+            self.app.update()
+            if gif_version not in gif_files:
+                input_path = os.path.join(self.video_final_dir, mp4)
+                output_path = os.path.join(self.video_final_dir, gif_version)
+                # Convert mp4 to gif
+                subprocess.run(["ffmpeg", "-i", input_path, output_path])
+                gif_files.add(gif_version)
+                self.clear_btn_4.bg = "black"
+                self.app.update()
+        
+        self.clear_btn_4.bg = "white"
+        self.clear_btn_5.bg = "white"
+        self.usb_text.value = "Success!"
+        self.app.update()
+        time.sleep(2)
+        self.detail_text.value = detail_text_backup
+        self.usb_text.value = usb_text_backup
+        self.rclone_text.value = rclone_text_backup
+        self.format_text.value = format_text_backup
+        self.reset_clearbtn()
+        self.app.update()
+        time.sleep(0.25)
+        return
+        
+
     def sync_usb(self):
         current_count = 0
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
-        rclone_text_backup = self.rclone_text.value 
+        rclone_text_backup = self.rclone_text.value
+        format_text_backup = self.format_text.value
                 
         self.detail_text.value = ""
         self.usb_text.value = ""
         self.rclone_text.value = ""
+        self.format_text.value = ""
         self.detail_text.value = "Syncing USB Images"
         self.usb_text.value = "Please Wait"
         self.app.update()
@@ -1498,7 +1592,7 @@ class PIMSLO(threading.Thread):
         self.detail_text.value = detail_text_backup
         self.usb_text.value = usb_text_backup
         self.rclone_text.value = rclone_text_backup
-
+        self.format_text.value = format_text_backup
         self.reset_clearbtn()
         self.app.update()
         time.sleep(0.25)
@@ -1507,13 +1601,15 @@ class PIMSLO(threading.Thread):
         
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
+        current_count = 0
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
         rclone_text_backup = self.rclone_text.value
-        current_count = 0
+        format_text_backup = self.format_text.value
         self.detail_text.value = ""
         self.usb_text.value = ""
         self.rclone_text.value = ""
+        self.format_text.value = ""
         self.detail_text.value = "RClone Sync"
         self.usb_text.value = "Please Wait"
         self.rclone_text.text_color = "red"
@@ -1547,6 +1643,7 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = usb_text_backup
             self.rclone_text.value = rclone_text_backup
             self.rclone_text.text_color = "black"
+            self.format_text.value = format_text_backup
             self.reset_clearbtn()
             self.app.update()
             return
@@ -1615,6 +1712,7 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = usb_text_backup
             self.rclone_text.value = rclone_text_backup
             self.rclone_text.text_color = "black"
+            self.format_text.value = format_text_backup
             self.reset_clearbtn()
             self.app.update()
             return
@@ -1630,6 +1728,7 @@ class PIMSLO(threading.Thread):
         self.usb_text.value = usb_text_backup
         self.rclone_text.value = rclone_text_backup
         self.rclone_text.text_color = "black"
+        self.format_text.value = format_text_backup
         self.reset_clearbtn()
         self.app.update()
         return
