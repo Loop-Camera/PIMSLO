@@ -632,7 +632,7 @@ class PIMSLO(threading.Thread):
                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.formats_text.text_color = "black"
         self.close_sync_btn = PushButton(self.side_buttons, text=" X ", grid=[
-            1, 3], width=10, height=3, command=self.close_sync)
+            1, 4], width=10, height=3, command=self.close_sync)
         self.close_sync_btn.text_color = "white"
 
     def close_sync(self):
