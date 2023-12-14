@@ -1806,20 +1806,21 @@ class PIMSLO(threading.Thread):
                     if self.window_id:
                         if not interrupted:
                             count = count + 1 
-                            if (count >= 7):
+                            if (count >= 8):
                                 print("(pic_preview): autofocusing")
                                 self.picam2.autofocus_cycle()
                                 count = 0
-                            # Adjust the Size, Move the WIndow, and Activate the Window
-                            subprocess.Popen(
-                                ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
-                            time.sleep(0.25)
-                            subprocess.Popen(
-                                ['xdotool', 'windowmove', self.window_id, '30', '120'])
-                            time.sleep(0.25)
-                            subprocess.Popen(
-                                ['xdotool', 'windowactivate', self.window_id])
-                            self.minimized = False
+                            if(count % 2 == 1):
+                                # Adjust the Size, Move the WIndow, and Activate the Window
+                                subprocess.Popen(
+                                    ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
+                                time.sleep(0.25)
+                                subprocess.Popen(
+                                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
+                                time.sleep(0.25)
+                                subprocess.Popen(
+                                    ['xdotool', 'windowactivate', self.window_id])
+                                self.minimized = False
                         elif self.color_window:
                             count = count + 1
                             if (count >= 3):
