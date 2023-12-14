@@ -1812,7 +1812,13 @@ class PIMSLO(threading.Thread):
                                 count = 0
                             # Adjust the Size, Move the WIndow, and Activate the Window
                             subprocess.Popen(
-                                ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height), "&&", 'xdotool', 'windowmove', self.window_id, '30', '120', "&&", 'xdotool', 'windowactivate', self.window_id])
+                                ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
+                            time.sleep(0.25)
+                            subprocess.Popen(
+                                ['xdotool', 'windowmove', self.window_id, '30', '120'])
+                            time.sleep(0.25)
+                            subprocess.Popen(
+                                ['xdotool', 'windowactivate', self.window_id])
                             self.minimized = False
                         elif self.color_window:
                             count = count + 1
@@ -2412,7 +2418,7 @@ class PIMSLO(threading.Thread):
             # Copy the gif to the USB drive/PIMSLO
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
-            print("(create_gif) Copied GIF to USB drive")
+            print("(create_gif): Copied GIF to USB drive")
         
 
 if __name__ == '__main__':
