@@ -1789,17 +1789,15 @@ class PIMSLO(threading.Thread):
             
             while(1):
                 self.setup_directories()
-                # if(self.button_1.image != "./assets/imgs/red-0.png"):
                 self.button_1.image = "./assets/imgs/red-0.png"
                 self.button_1.command = lambda: self.shutter_enable
                 self.shutter = False
                 error = False
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
-                print("(pic_preview)", self.pic_path)
+                print("(pic_preview):", self.pic_path)
                 self.previous_value = abs(int(self.encoder.position))
                 count = 0
-                self.rotary_encoder_reset = 0
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -1807,30 +1805,32 @@ class PIMSLO(threading.Thread):
                     if self.window_id:
                         if not interrupted:
                             count = count + 1 
-                            if (count == 6):
+                            if (count >= 7):
+                                print("(pic_preview): autofocusing")
                                 self.picam2.autofocus_cycle()
                                 count = 0
-                            # Adjust the Size
+                            # Adjust the Size, Move the WIndow, and Activate the Window
                             subprocess.Popen(
-                                ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
-                            # Move the window
-                            subprocess.Popen(['xdotool', 'windowmove', self.window_id, '30', '120'])
-                            # Activate the window
-                            subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
+                                ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height), "&&", 'xdotool', 'windowmove', self.window_id, '30', '120', "&&", 'xdotool', 'windowactivate', self.window_id])
                         elif self.color_window:
-                            # Adjust the Size
-                            subprocess.Popen(
-                                ['xdotool', 'windowsize', self.window_id, str((2*window_width)/3), str((2*window_height)/2)])
-                            # Move the window
-                            subprocess.Popen(
-                                ['xdotool', 'windowmove', self.window_id, '30', '120'])
-                            # Activate the window
-                            subprocess.Popen(
-                                ['xdotool', 'windowactivate', self.window_id])
+                            count = count + 1
+                            if (count >= 3):
+                                # Adjust the Size
+                                subprocess.Popen(
+                                    ['xdotool', 'windowsize', self.window_id, str((2*window_width)/3), str((2*window_height)/2)])
+                                # Move the window
+                                subprocess.Popen(
+                                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
+                                # Activate the window
+                                subprocess.Popen(
+                                    ['xdotool', 'windowactivate', self.window_id])
+                                count = 0
                         elif interrupted:
-                            count = 0
-                            subprocess.Popen(
-                                ['xdotool', 'windowminimize', self.window_id])
+                            count = count + 1
+                            if (count >= 3):
+                                subprocess.Popen(
+                                    ['xdotool', 'windowminimize', self.window_id])
+                                count = 0
                         if(self.analog_ctrl_state):
                             analogue_gain = convert_exposure(self.chan0.voltage)
                             ctrls.AnalogueGain = analogue_gain
@@ -1866,7 +1866,6 @@ class PIMSLO(threading.Thread):
                         error = True
                 self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                # self.button_1.image = "./assets/imgs/white-100.png"
                 self.picam2.capture_file(self.pic_path)
                 subprocess.Popen(
                     ['xdotool', 'windowminimize', self.window_id])
@@ -2342,6 +2341,8 @@ class PIMSLO(threading.Thread):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             elif ((current_value > self.previous_value + 15 ) or (current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed() :
+                print(
+                    f"Current_Value:{current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}")
                 self.previous_value = current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
