@@ -1375,7 +1375,7 @@ class PIMSLO(threading.Thread):
                 except IndexError:
                     self.wifi_status = False
                     print(
-                        "(wifi_check) WiFi disconnected")
+                        f'(wifi_check) WiFi ❌{time.strftime("%Y%m%d_%H%M%S")}')
                     self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
             time.sleep(45)
