@@ -1798,6 +1798,7 @@ class PIMSLO(threading.Thread):
                 print("(pic_preview):", self.pic_path)
                 self.previous_value = abs(int(self.encoder.position))
                 count = 0
+                self.minimized = False
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -1812,6 +1813,7 @@ class PIMSLO(threading.Thread):
                             # Adjust the Size, Move the WIndow, and Activate the Window
                             subprocess.Popen(
                                 ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height), "&&", 'xdotool', 'windowmove', self.window_id, '30', '120', "&&", 'xdotool', 'windowactivate', self.window_id])
+                            self.minimized = False
                         elif self.color_window:
                             count = count + 1
                             if (count >= 3):
@@ -1826,11 +1828,11 @@ class PIMSLO(threading.Thread):
                                     ['xdotool', 'windowactivate', self.window_id])
                                 count = 0
                         elif interrupted:
-                            count = count + 1
-                            if (count >= 3):
+                            if(self.minimized == False):
+                                count = 0
                                 subprocess.Popen(
                                     ['xdotool', 'windowminimize', self.window_id])
-                                count = 0
+                                self.minimized = True
                         if(self.analog_ctrl_state):
                             analogue_gain = convert_exposure(self.chan0.voltage)
                             ctrls.AnalogueGain = analogue_gain
