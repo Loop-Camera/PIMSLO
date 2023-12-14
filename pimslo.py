@@ -1796,9 +1796,9 @@ class PIMSLO(threading.Thread):
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
                 print("(pic_preview):", self.pic_path)
-                self.previous_value = abs(int(self.encoder.position))
                 count = 0
                 self.minimized = False
+                self.previous_value = abs(int(self.encoder.position))
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -2263,46 +2263,46 @@ class PIMSLO(threading.Thread):
         
     def rotary_encoder_full_revolution(self):
         try:
-            time.sleep(0.6)
-            current_value = abs(int(self.encoder.position))
+            time.sleep(0.5)
+            self.current_value = abs(int(self.encoder.position))
             with interrupt_lock:
                 interrupted = self.interrupt
             if interrupted:
-                if current_value != self.previous_value:
+                if self.current_value != self.previous_value:
                     if(self.gallery):
-                        if(self.previous_value + 14 < current_value):
+                        if(self.previous_value + 14 < self.current_value):
                             # go back 5 files
                             print("(rotary_encoder_full_revolution)previous_file(5)")
                             self.previous_file(5)
-                        elif(self.previous_value - 14 > current_value):
+                        elif(self.previous_value - 14 > self.current_value):
                             # skip 5 files
                             print("(rotary_encoder_full_revolution)next_file(5)")
                             self.next_file(5)
-                        elif(self.previous_value + 10 < current_value):
+                        elif(self.previous_value + 10 < self.current_value):
                             # go back 4 files
                             print("(rotary_encoder_full_revolution)previous_file(4)")
                             self.previous_file(4)
-                        elif(self.previous_value - 10 > current_value):
+                        elif(self.previous_value - 10 > self.current_value):
                             # skip 4 files
                             print("(rotary_encoder_full_revolution)next_file(4)")
                             self.next_file(4)
-                        elif(self.previous_value + 6 < current_value):
+                        elif(self.previous_value + 6 < self.current_value):
                             # go back 2 files
                             print("(rotary_encoder_full_revolution)previous(2)")
                             self.previous_file(2)
-                        elif(self.previous_value - 6 > current_value):
+                        elif(self.previous_value - 6 > self.current_value):
                             # skip 2 files
                             print("(rotary_encoder_full_revolution)next_file(2)")
                             self.next_file(2)
-                        elif(self.previous_value + 2 < current_value):
+                        elif(self.previous_value + 2 < self.current_value):
                             print("(rotary_encoder_full_revolution)previous(1)")
                             self.previous_file(1)
-                        elif(self.previous_value - 2 > current_value):
+                        elif(self.previous_value - 2 > self.current_value):
                             print("(rotary_encoder_full_revolution)next_file(1)")
                             self.next_file(1)
                     elif hasattr(self, 'framerate_label'):
                         if(self.framerate_label.visible):
-                            if(self.previous_value < current_value):
+                            if(self.previous_value < self.current_value):
                                 print("(rotary_encoder_full_revolution)decreased framerate")
                                 self.decrease_framerate()
                             else:
@@ -2311,7 +2311,7 @@ class PIMSLO(threading.Thread):
                                 self.increase_framerate()
                     elif hasattr(self, 'loop_count_label'):
                         if(self.loop_count_label.visible):
-                            if(self.previous_value < current_value):
+                            if(self.previous_value < self.current_value):
                                 print("(rotary_encoder_full_revolution)decreased loop count")
                                 self.decrease_loop_count()
                             else:
@@ -2339,25 +2339,31 @@ class PIMSLO(threading.Thread):
                             else:
                                 self.format_option = "mp4"
                             self.format_settings()
-                    self.previous_value = current_value
+                    self.previous_value = self.current_value
                     if(self.button_1.image != "./assets/imgs/red-0.png"):
                         self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            if(current_value > self.previous_value + 280) or (current_value < self.previous_value - 280 ):
-                self.previous_value = current_value
+            if(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
+                print(
+                        f"Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}")
+                print("(rotary_encoder_full_revolution):[ERROR] IN DETERMINING VALUE, rotary encoder moved too fast")
+                self.current_value = abs(int(self.encoder.position))
+                self.previous_value = self.current_value
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif ((current_value > self.previous_value + 15 ) or (current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed() :
+            elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed():
+                self.previous_value = self.current_value
+                self.shutter = False
                 print(
-                    f"Current_Value:{current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}")
-                self.previous_value = current_value
+                    f"Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}")
+                self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
                     self.button_1.image = "./assets/imgs/red-100.png"
                 return True
             else:
-                self.update_image(current_value, self.previous_value)
+                self.update_image(self.current_value, self.previous_value)
                 return False
         except OSError as e:
             print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")
