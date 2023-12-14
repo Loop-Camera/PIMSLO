@@ -2423,8 +2423,8 @@ if __name__ == '__main__':
         subprocess.Popen(['pkill', 'libcamera-still']).wait()
         # Close any lingering instance of ffmpeg
         subprocess.Popen(['pkill', 'ffmpeg']).wait()
-        remix_3D = PIMSLO()
-        remix_3D.run()
+        pimslo = PIMSLO()
+        pimslo.run()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
         # Close any lingering instance of libcamera-vid/still
