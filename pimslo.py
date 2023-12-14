@@ -1807,7 +1807,6 @@ class PIMSLO(threading.Thread):
                         if not interrupted:
                             count = count + 1 
                             if (count >= 8):
-                                print("(pic_preview): autofocusing")
                                 self.picam2.autofocus_cycle()
                                 count = 0
                             if(count % 2 == 1):
