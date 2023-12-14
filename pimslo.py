@@ -2342,6 +2342,8 @@ class PIMSLO(threading.Thread):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             elif ((current_value > self.previous_value + 15 ) or (current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed() :
+                self.previous_value = current_value
+                self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
                     self.button_1.image = "./assets/imgs/red-100.png"
                 return True
