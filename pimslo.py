@@ -2352,8 +2352,6 @@ class PIMSLO(threading.Thread):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
             elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed():
-                self.previous_value = self.current_value
-                self.shutter = False
                 print(
                     f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 self.previous_value = self.current_value
