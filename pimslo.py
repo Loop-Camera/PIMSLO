@@ -1799,6 +1799,7 @@ class PIMSLO(threading.Thread):
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
                 print("(pic_preview):", self.pic_path)
                 count = 0
+                count_limit = 8
                 self.minimized = False
                 self.previous_value = abs(int(self.encoder.position))
                 while(self.rotary_encoder_full_revolution() == False):
@@ -1808,15 +1809,18 @@ class PIMSLO(threading.Thread):
                     if self.window_id:
                         if not interrupted:
                             count = count + 1 
-                            if (count >= 8):
+                            if (count >= count_limit):
                                 # Create a thread to run the autofocus function
                                 autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
                                 autofocus_thread.start()
                                 # Wait for 2 to 3 seconds for the autofocus to complete
-                                autofocus_thread.join(timeout=2)
+                                autofocus_thread.join(timeout=5)
                                 if autofocus_thread.is_alive():
                                     # Handle the case where autofocus did not complete in time
-                                    print("(pic_preview):Autofocus did not complete in time, handling timeout...")
+                                    count_limit = count_limit * 2
+                                    print(f"(pic_preview):Autofocus did not complete in time, doubling count_limit, now {count_limit}")
+                                else:
+                                    count_limit = 8
                                 count = 0
                             if(count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
