@@ -1822,7 +1822,7 @@ class PIMSLO(threading.Thread):
                 self.count = 0
                 count_limit = 8
                 self.minimized = False
-                self.previous_value = abs(int(self.encoder.position))
+                self.previous_value = (int(self.encoder.position))
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -2309,7 +2309,7 @@ class PIMSLO(threading.Thread):
     def rotary_encoder_full_revolution(self):
         try:
             time.sleep(0.5)
-            self.current_value = abs(int(self.encoder.position))
+            self.current_value = (int(self.encoder.position))
             with interrupt_lock:
                 interrupted = self.interrupt
             if interrupted:
@@ -2390,7 +2390,7 @@ class PIMSLO(threading.Thread):
                 return False
             if(self.shutter or self.is_button_pressed()):
                 print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = abs(int(self.encoder.position))
+                self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
@@ -2399,7 +2399,7 @@ class PIMSLO(threading.Thread):
             elif(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
                 print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 print("(rotary_encoder_full_revolution):[ERROR] IN DETERMINING VALUE, rotary encoder moved too fast")
-                self.current_value = abs(int(self.encoder.position))
+                self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
@@ -2407,7 +2407,7 @@ class PIMSLO(threading.Thread):
             elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )):
                 print(
                     f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = abs(int(self.encoder.position))
+                self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
