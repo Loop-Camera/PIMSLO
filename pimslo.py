@@ -718,13 +718,15 @@ class PIMSLO(threading.Thread):
         # Step 2: Display the loading message
         self.loading_box = Box(self.preview_area, layout="grid",
                           width="fill", grid=[1, 0], align="left")
-        self.loading_text = Text(self.loading_box, grid=[1, 0], text="...Loading Gallery...", color="white", size=26)
+        self.loading_text = Text(self.loading_box, grid=[1, 0], text="Loading Gallery...", color="white", size=24)
         self.loading_text.text_color = "white"
         
         # List only .mp4 and .gif files in the directory
         self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
         # Sort the files in descending order based on the extracted number
         self.files.sort(key=extract_number, reverse=True)
+        
+        self.app.update()
         
         for file in self.files:
             if file.endswith(".mp4"):
@@ -743,6 +745,7 @@ class PIMSLO(threading.Thread):
 
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
+        self.app.update()
         
         self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
         self.file_listbox.text_color = "white"
