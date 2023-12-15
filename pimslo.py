@@ -745,6 +745,7 @@ class PIMSLO(threading.Thread):
 
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
+        self.loading_box.hide()
         self.app.update()
         
         self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
