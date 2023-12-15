@@ -1756,6 +1756,9 @@ class PIMSLO(threading.Thread):
             self.wifi_error = True
             print("Wifi Issues, Reset WIFI with Access Point")
 
+    def autofocus_wrapper(self):
+        self.picam2.autofocus_cycle()
+    
     def pic_preview(self):
         while(True):
             self.picam2 = Picamera2()
@@ -1806,7 +1809,14 @@ class PIMSLO(threading.Thread):
                         if not interrupted:
                             count = count + 1 
                             if (count >= 8):
-                                self.picam2.autofocus_cycle()
+                                # Create a thread to run the autofocus function
+                                autofocus_thread = threading.Thread(target=self.autofocus_wrapper, args=(self,))
+                                autofocus_thread.start()
+                                # Wait for 2 to 3 seconds for the autofocus to complete
+                                autofocus_thread.join(timeout=2)
+                                if autofocus_thread.is_alive():
+                                    # Handle the case where autofocus did not complete in time
+                                    print("(pic_preview):Autofocus did not complete in time, handling timeout...")
                                 count = 0
                             if(count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
@@ -2342,7 +2352,15 @@ class PIMSLO(threading.Thread):
                     if(self.button_1.image != "./assets/imgs/red-0.png"):
                         self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            if(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
+            if(self.shutter or self.is_button_pressed()):
+                print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
+                self.current_value = abs(int(self.encoder.position))
+                self.previous_value = self.current_value
+                self.shutter = False
+                if(self.button_1.image != "./assets/imgs/red-100.png"):
+                    self.button_1.image = "./assets/imgs/red-100.png"
+                return True
+            elif(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
                 print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 print("(rotary_encoder_full_revolution):[ERROR] IN DETERMINING VALUE, rotary encoder moved too fast")
                 self.current_value = abs(int(self.encoder.position))
@@ -2350,9 +2368,10 @@ class PIMSLO(threading.Thread):
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) or self.shutter or self.is_button_pressed():
+            elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )):
                 print(
                     f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
+                self.current_value = abs(int(self.encoder.position))
                 self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
