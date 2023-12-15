@@ -1825,7 +1825,7 @@ class PIMSLO(threading.Thread):
                         interrupted = self.interrupt
                     if self.window_id:
                         if not interrupted:
-                            self.count = self.count + 1
+                            self.count += 1
                             print(f"Count:{self.count}")
                             if (self.count >= count_limit):
                                 # Create a thread to run the autofocus function
@@ -2302,14 +2302,13 @@ class PIMSLO(threading.Thread):
         # Create the file path for the image
         image_path = f"./assets/imgs/red-{image_number}.png"
         
-        self.count = 0
-        
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
             success = self.run_with_timeout(self.autofocus_wrapper, 3)
             if not success:
                 print(f"(update_image):Autofocus did not complete in time")
             self.button_1.image = image_path
+            self.count = 0
         
     def rotary_encoder_full_revolution(self):
         try:
