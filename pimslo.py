@@ -1826,17 +1826,10 @@ class PIMSLO(threading.Thread):
                     if self.window_id:
                         if not interrupted:
                             self.count += 1
-                            print(f"Count:{self.count}")
                             if (self.count >= count_limit):
                                 # Create a thread to run the autofocus function
-                                #autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
-                                #autofocus_thread.start()
-                                # Wait for 5 seconds for the autofocus to complete
-                                #autofocus_thread.join(timeout=5)
                                 success = self.run_with_timeout(self.autofocus_wrapper, 5)
                                 if not success:
-                                #if autofocus_thread.is_alive():
-                                    # Handle the case where autofocus did not complete in time
                                     count_limit *= 2
                                     print(f"(pic_preview):Autofocus did not complete in time, doubling count_limit, now {count_limit}")
                                 else:
