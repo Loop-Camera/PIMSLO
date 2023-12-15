@@ -1551,9 +1551,7 @@ class PIMSLO(threading.Thread):
             # Process output in real-time
             for line in iter(sync_usb_func.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
-
-                match_current_file = re.search(
-                    r'final/\d{8}_\d{6}\.(gif|mp4)', line)
+                match_current_file = re.search(r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
 
                 if match_current_file:
                     current_count += 1
@@ -1672,8 +1670,8 @@ class PIMSLO(threading.Thread):
             for line in iter(upload_recording_func.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
 
-                match_current_file = re.search(r'final/\d{8}_\d{6}\.(gif|mp4)', line)
-
+                match_current_file = re.search(r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
+                print("match_current_file", match_current_file)
                 if match_current_file:
                     current_count += 1
                     current_file = match_current_file.group().replace("final/", "")
