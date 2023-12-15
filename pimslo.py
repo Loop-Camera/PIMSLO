@@ -2273,7 +2273,12 @@ class PIMSLO(threading.Thread):
         
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
-            self.picam2.autofocus_cycle()
+            autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
+            autofocus_thread.start()
+            # Wait for 5 seconds for the autofocus to complete
+            autofocus_thread.join(timeout=3)
+            if autofocus_thread.is_alive():
+                print(f"(update_image):Autofocus did not complete in time")
             self.button_1.image = image_path
         
     def rotary_encoder_full_revolution(self):
