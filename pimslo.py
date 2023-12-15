@@ -1761,6 +1761,9 @@ class PIMSLO(threading.Thread):
     
     def capture_wrapper(self):
         self.picam2.capture_file(self.pic_path)
+    
+    def controls_wrapper(self, ctrls):
+        self.picam2.set_controls(ctrls)
         
     def pic_preview(self):
         while(True):
@@ -1885,7 +1888,13 @@ class PIMSLO(threading.Thread):
                         else:
                             if hasattr(ctrls, 'Sharpness'):
                                 ctrls.Sharpness = 1
-                        self.picam2.set_controls(ctrls)
+                        
+                        controls_thread = threading.Thread(
+                            target=self.controls_wrapper, args=(ctrls,))
+                        controls_thread.start()
+                        controls_thread.join(timeout=3)
+                        if controls_thread.is_alive():
+                            print(f"(pic_preview):Controls did not complete in time")
                         error = False
                     elif error == False:
                         print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
@@ -1894,11 +1903,10 @@ class PIMSLO(threading.Thread):
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
                 capture_thread = threading.Thread(target=self.capture_wrapper)
                 capture_thread.start()
-                # Wait for 5 seconds for the autofocus to complete
-                capture_thread.join(timeout=3.5)
+                # Wait for 4 seconds for the picture to capture
+                capture_thread.join(timeout=4)
                 if capture_thread.is_alive():
-                    print(f"(pic_preview):Picture did not capture in time")
-                    continue
+                    print(f"(pic_preview):Picture Capture did not capture in time")
                 else:
                     subprocess.Popen(
                         ['xdotool', 'windowminimize', self.window_id])
