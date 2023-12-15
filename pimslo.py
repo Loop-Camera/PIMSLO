@@ -1556,6 +1556,7 @@ class PIMSLO(threading.Thread):
                 if match_current_file:
                     current_count += 1
                     current_file = match_current_file.group().replace("final/", "")
+                    print(f"Processing:{current_file}")
                     # remove "final/" from the current_file text
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
@@ -1671,10 +1672,11 @@ class PIMSLO(threading.Thread):
                 print(line, end='')  # Optionally print rsync output to console
 
                 match_current_file = re.search(r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
-                print("match_current_file", match_current_file)
+
                 if match_current_file:
                     current_count += 1
                     current_file = match_current_file.group().replace("final/", "")
+                    print(f"Processing:{current_file}")
                     # remove "final/" from the current_file text
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
