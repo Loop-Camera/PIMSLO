@@ -1759,6 +1759,9 @@ class PIMSLO(threading.Thread):
     def autofocus_wrapper(self):
         self.picam2.autofocus_cycle()
     
+    def capture_wrapper(self):
+        self.picam2.capture_file(self.pic_path)
+        
     def pic_preview(self):
         while(True):
             self.picam2 = Picamera2()
@@ -1889,10 +1892,17 @@ class PIMSLO(threading.Thread):
                         error = True
                 self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                self.picam2.capture_file(self.pic_path)
-                subprocess.Popen(
-                    ['xdotool', 'windowminimize', self.window_id])
-                self.process_picture()
+                capture_thread = threading.Thread(target=self.capture_wrapper)
+                capture_thread.start()
+                # Wait for 5 seconds for the autofocus to complete
+                capture_thread.join(timeout=3.5)
+                if capture_thread.is_alive():
+                    print(f"(pic_preview):Picture did not capture in time")
+                    continue
+                else:
+                    subprocess.Popen(
+                        ['xdotool', 'windowminimize', self.window_id])
+                    self.process_picture()
         
     def run(self):
         self.initialize_main_menu()
