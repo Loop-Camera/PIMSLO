@@ -3,6 +3,7 @@ import sys
 import time
 import subprocess
 import threading
+from multiprocessing import Process
 import shutil
 import glob
 import socket
@@ -1756,6 +1757,16 @@ class PIMSLO(threading.Thread):
             self.wifi_error = True
             print("Wifi Issues, Reset WIFI with Access Point")
 
+    def run_with_timeout(self, func, timeout):
+        p = Process(target=func)
+        p.start()
+        p.join(timeout)
+        if p.is_alive():
+            p.terminate()  # Terminate the process
+            p.join()       # Wait for the process to terminate
+            return False   # Indicate that the process was terminated
+        return True        # Indicate successful completion
+    
     def autofocus_wrapper(self):
         self.picam2.autofocus_cycle()
     
@@ -1818,13 +1829,15 @@ class PIMSLO(threading.Thread):
                             print(f"Count:{count}")
                             if (count >= count_limit):
                                 # Create a thread to run the autofocus function
-                                autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
-                                autofocus_thread.start()
+                                #autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
+                                #autofocus_thread.start()
                                 # Wait for 5 seconds for the autofocus to complete
-                                autofocus_thread.join(timeout=5)
-                                if autofocus_thread.is_alive():
+                                #autofocus_thread.join(timeout=5)
+                                success = self.run_with_timeout(self.autofocus_wrapper, 5)
+                                if not success:
+                                #if autofocus_thread.is_alive():
                                     # Handle the case where autofocus did not complete in time
-                                    count_limit = count_limit * 2
+                                    count_limit *= 2
                                     print(f"(pic_preview):Autofocus did not complete in time, doubling count_limit, now {count_limit}")
                                 else:
                                     count_limit = 8
@@ -2291,11 +2304,13 @@ class PIMSLO(threading.Thread):
         
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
-            autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
-            autofocus_thread.start()
+            #autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
+            #autofocus_thread.start()
             # Wait for 5 seconds for the autofocus to complete
-            autofocus_thread.join(timeout=3)
-            if autofocus_thread.is_alive():
+            #autofocus_thread.join(timeout=3)
+            success = self.run_with_timeout(self.autofocus_wrapper, 3)
+            if not success:
+            #if autofocus_thread.is_alive():
                 print(f"(update_image):Autofocus did not complete in time")
             self.button_1.image = image_path
         
