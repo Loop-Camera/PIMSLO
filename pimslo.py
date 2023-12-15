@@ -1815,7 +1815,7 @@ class PIMSLO(threading.Thread):
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
                 print("(pic_preview):", self.pic_path)
-                count = 0
+                self.count = 0
                 count_limit = 8
                 self.minimized = False
                 self.previous_value = abs(int(self.encoder.position))
@@ -1825,9 +1825,9 @@ class PIMSLO(threading.Thread):
                         interrupted = self.interrupt
                     if self.window_id:
                         if not interrupted:
-                            count = count + 1
-                            print(f"Count:{count}")
-                            if (count >= count_limit):
+                            self.count = self.count + 1
+                            print(f"Count:{self.count}")
+                            if (self.count >= count_limit):
                                 # Create a thread to run the autofocus function
                                 #autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
                                 #autofocus_thread.start()
@@ -1841,9 +1841,9 @@ class PIMSLO(threading.Thread):
                                     print(f"(pic_preview):Autofocus did not complete in time, doubling count_limit, now {count_limit}")
                                 else:
                                     count_limit = 8
-                                count = 0
+                                self.count = 0
                                 print(f"(pic_preview): Reset Count")
-                            if(count % 2 == 1):
+                            if(self.count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
                                 subprocess.Popen(
                                     ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
@@ -1855,8 +1855,8 @@ class PIMSLO(threading.Thread):
                                     ['xdotool', 'windowactivate', self.window_id])
                                 self.minimized = False
                         elif self.color_window:
-                            count = count + 1
-                            if (count >= 3):
+                            self.count = self.count + 1
+                            if (self.count >= 3):
                                 # Adjust the Size
                                 subprocess.Popen(
                                     ['xdotool', 'windowsize', self.window_id, str((2*window_width)/3), str((2*window_height)/2)])
@@ -1866,10 +1866,10 @@ class PIMSLO(threading.Thread):
                                 # Activate the window
                                 subprocess.Popen(
                                     ['xdotool', 'windowactivate', self.window_id])
-                                count = 0
+                                self.count = 0
                         elif interrupted:
                             if(self.minimized == False):
-                                count = 0
+                                self.count = 0
                                 subprocess.Popen(
                                     ['xdotool', 'windowminimize', self.window_id])
                                 self.minimized = True
@@ -2302,15 +2302,12 @@ class PIMSLO(threading.Thread):
         # Create the file path for the image
         image_path = f"./assets/imgs/red-{image_number}.png"
         
+        self.count = 0
+        
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
-            #autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
-            #autofocus_thread.start()
-            # Wait for 5 seconds for the autofocus to complete
-            #autofocus_thread.join(timeout=3)
             success = self.run_with_timeout(self.autofocus_wrapper, 3)
             if not success:
-            #if autofocus_thread.is_alive():
                 print(f"(update_image):Autofocus did not complete in time")
             self.button_1.image = image_path
         
