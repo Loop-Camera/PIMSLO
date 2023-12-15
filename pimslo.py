@@ -1835,7 +1835,6 @@ class PIMSLO(threading.Thread):
                                 else:
                                     count_limit = 8
                                 self.count = 0
-                                print(f"(pic_preview): Reset Count")
                             if(self.count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
                                 subprocess.Popen(
