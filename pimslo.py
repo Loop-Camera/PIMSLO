@@ -1808,12 +1808,13 @@ class PIMSLO(threading.Thread):
                         interrupted = self.interrupt
                     if self.window_id:
                         if not interrupted:
-                            count = count + 1 
+                            count = count + 1
+                            print(f"Count:{count}")
                             if (count >= count_limit):
                                 # Create a thread to run the autofocus function
                                 autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
                                 autofocus_thread.start()
-                                # Wait for 2 to 3 seconds for the autofocus to complete
+                                # Wait for 5 seconds for the autofocus to complete
                                 autofocus_thread.join(timeout=5)
                                 if autofocus_thread.is_alive():
                                     # Handle the case where autofocus did not complete in time
@@ -1822,6 +1823,7 @@ class PIMSLO(threading.Thread):
                                 else:
                                     count_limit = 8
                                 count = 0
+                                print(f"(pic_preview): Reset Count")
                             if(count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
                                 subprocess.Popen(
