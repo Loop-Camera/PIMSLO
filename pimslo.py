@@ -1810,7 +1810,7 @@ class PIMSLO(threading.Thread):
                             count = count + 1 
                             if (count >= 8):
                                 # Create a thread to run the autofocus function
-                                autofocus_thread = threading.Thread(target=self.autofocus_wrapper, args=(self,))
+                                autofocus_thread = threading.Thread(target=self.autofocus_wrapper)
                                 autofocus_thread.start()
                                 # Wait for 2 to 3 seconds for the autofocus to complete
                                 autofocus_thread.join(timeout=2)
