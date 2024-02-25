@@ -28,6 +28,7 @@ from adafruit_ads1x15.analog_in import AnalogIn
 import RPi.GPIO as GPIO
 import json
 import random
+from PIL import Image
 
 global BATTERY
 interrupt_lock = threading.Lock()
@@ -2421,6 +2422,7 @@ class PIMSLO(threading.Thread):
             return False
     
     def crop_picture(self, pic_path):
+        max_crop_percentage = 0.2  # Maximum crop percentage from each side
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
@@ -2429,12 +2431,32 @@ class PIMSLO(threading.Thread):
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
-        for command in crop_commands:
+        for index, command in enumerate(crop_commands, start=1):
             subprocess.run(command, shell=True, check=True)
-            time.sleep(0.1)
+            time.sleep(0.1)  # Wait a bit for the command to fully execute
+
+            # Dynamic crop for each cropped section
+            cropped_pic_path = os.path.join(self.pic_dir, f"{str(index).zfill(4)}.png")
+            self.crop_and_save_image(cropped_pic_path, index)
 
         # remove the original picture
         os.remove(pic_path)
+    
+    def crop_and_save_image(self, image_path, image_index, total_images=4):
+        max_crop_percentage = 0.2  # Maximum crop percentage from each side
+        image = Image.open(image_path)
+        original_width, original_height = image.size
+
+        crop_ratio = (image_index - 1) / (total_images - 1)
+        left_crop = crop_ratio * (original_width * max_crop_percentage)
+        right_crop = (1 - crop_ratio) * (original_width * max_crop_percentage)
+
+        cropped_image = image.crop(
+            (left_crop, 0, original_width - right_crop, original_height))
+
+        new_name = f'{os.path.basename(image_path)}'
+        output_path = os.path.join(self.pic_dir, new_name)
+        cropped_image.save(output_path)
 
     def create_gif(self):
         # create a file with the following text inside it
@@ -2447,24 +2469,23 @@ class PIMSLO(threading.Thread):
         # Create a gif from the pictures
         filename = create_filename(self.hostname)
         self.gif_path = os.path.join(self.video_final_dir, f"{filename}.gif")
-        if config["aspect_ratio"]== "16:9":
-            crop_filter = "crop='ih*16/9:ih'"
-        elif config["aspect_ratio"]== "4:3":
-            crop_filter = "crop='ih*4/3:ih'"
-        elif config["aspect_ratio"]== "3:2":
-            crop_filter = "crop='ih*3/2:ih'"
-        elif config["aspect_ratio"]== "5:4":
-            crop_filter = "crop='ih*5/4:ih'"
-        elif config["aspect_ratio"]== "7:5":
-            crop_filter = "crop='ih*7/5:ih'"
-        elif config["aspect_ratio"]== "2:1":
-            crop_filter = "crop='ih*2:ih'"
-        elif config["aspect_ratio"]== "1:1":
-            crop_filter = "crop='ih:ih'"
-        else:
-            raise ValueError("Unsupported aspect ratio")
-
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "{crop_filter},fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
+        # if config["aspect_ratio"]== "16:9":
+        #     crop_filter = "crop='ih*16/9:ih'"
+        # elif config["aspect_ratio"]== "4:3":
+        #     crop_filter = "crop='ih*4/3:ih'"
+        # elif config["aspect_ratio"]== "3:2":
+        #     crop_filter = "crop='ih*3/2:ih'"
+        # elif config["aspect_ratio"]== "5:4":
+        #     crop_filter = "crop='ih*5/4:ih'"
+        # elif config["aspect_ratio"]== "7:5":
+        #     crop_filter = "crop='ih*7/5:ih'"
+        # elif config["aspect_ratio"]== "2:1":
+        #     crop_filter = "crop='ih*2:ih'"
+        # elif config["aspect_ratio"]== "1:1":
+        #     crop_filter = "crop='ih:ih'"
+        # else:
+        #     raise ValueError("Unsupported aspect ratio")
+        gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
         time.sleep(0.1)
