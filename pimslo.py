@@ -1832,13 +1832,6 @@ class PIMSLO(threading.Thread):
                         if not interrupted:
                             self.count += 1
                             if (self.count >= count_limit):
-                                # Create a thread to run the autofocus function
-                                success = self.run_with_timeout(self.autofocus_wrapper, 5)
-                                if not success:
-                                    count_limit *= 2
-                                    print(f"(pic_preview):Autofocus did not complete in time, doubling count_limit, now {count_limit}")
-                                else:
-                                    count_limit = 8
                                 self.count = 0
                             if(self.count % 2 == 1):
                                 # Adjust the Size, Move the WIndow, and Activate the Window
@@ -1898,7 +1891,11 @@ class PIMSLO(threading.Thread):
                         else:
                             if hasattr(ctrls, 'Sharpness'):
                                 ctrls.Sharpness = 1
-                        
+                        if 'AfMode' not in self.picam2.camera_controls:
+                            print("SKIPPED (no AF available)")
+                        else:
+                            ctrls.AfMode = libcamera.controls.AfModeEnum.Continuous
+                            ctrls.AfSpeed = libcamera.controls.AfSpeedEnum.Fast
                         controls_thread = threading.Thread(
                             target=self.controls_wrapper, args=(ctrls,))
                         controls_thread.start()
@@ -2422,7 +2419,7 @@ class PIMSLO(threading.Thread):
             return False
     
     def crop_picture(self, pic_path):
-        max_crop_percentage = 0.2  # Maximum crop percentage from each side
+        max_crop_percentage = 0.15  # Maximum crop percentage from each side
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
@@ -2469,22 +2466,7 @@ class PIMSLO(threading.Thread):
         # Create a gif from the pictures
         filename = create_filename(self.hostname)
         self.gif_path = os.path.join(self.video_final_dir, f"{filename}.gif")
-        # if config["aspect_ratio"]== "16:9":
-        #     crop_filter = "crop='ih*16/9:ih'"
-        # elif config["aspect_ratio"]== "4:3":
-        #     crop_filter = "crop='ih*4/3:ih'"
-        # elif config["aspect_ratio"]== "3:2":
-        #     crop_filter = "crop='ih*3/2:ih'"
-        # elif config["aspect_ratio"]== "5:4":
-        #     crop_filter = "crop='ih*5/4:ih'"
-        # elif config["aspect_ratio"]== "7:5":
-        #     crop_filter = "crop='ih*7/5:ih'"
-        # elif config["aspect_ratio"]== "2:1":
-        #     crop_filter = "crop='ih*2:ih'"
-        # elif config["aspect_ratio"]== "1:1":
-        #     crop_filter = "crop='ih:ih'"
-        # else:
-        #     raise ValueError("Unsupported aspect ratio")
+
         gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
         print("(create_gif)", gif_command)
         subprocess.run(gif_command, shell=True, check=True)
