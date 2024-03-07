@@ -1081,7 +1081,7 @@ class PIMSLO(threading.Thread):
 
     def next_file(self, skip_count=1):
         # Navigate to the next file in the list, skipping 'skip_count' files
-        if len(self.file_listbox.items) != 0:
+        if hasattr(self, 'file_listbox') and self.file_listbox.items:
             self.current_file_index = (self.current_file_index + skip_count) % len(self.file_listbox.items)
             if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
                 print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
