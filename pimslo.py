@@ -904,7 +904,7 @@ class PIMSLO(threading.Thread):
             self.parralax_strength_text = Text(self.parralax_strength_box, text="Parralax Strength", grid=[
                                           0, 0], size=20, font="Arial", color="white", bg="black", align="top")
             self.parralax_strength_text.text_color = "white"
-            self.parralax_strength_options = ButtonGroup(self.parralax_strength_box, options=["None","Low","Normal", "High","Very High","Max"], grid=[
+            self.parralax_strength_options = ButtonGroup(self.parralax_strength_box, options=["None","Low","Normal", "High","Very High","MAX"], grid=[
                 1, 1], selected=config["parralax_strength"], horizontal=True, command=self.parralax_strength_settings, align="left")
             self.parralax_strength_options.text_size = 15
             self.parralax_strength_text.value = f"Parralax Strength: {self.parralax_strength_options.value_text}"
