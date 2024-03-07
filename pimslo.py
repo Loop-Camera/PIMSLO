@@ -201,7 +201,7 @@ class PIMSLO(threading.Thread):
             if(pimslo_config != config):
                     print("Config File is different from default")
                     if(pimslo_config["parralax_strength"] != config["parralax_strength"]):
-                        if pimslo_config['parralax_strength'] == 'None' or pimslo_config['parralax_strength'] == 'Low'  or pimslo_config['parralax_strength'] == 'Normal'  or pimslo_config['parralax_strength'] == 'High'  or pimslo_config['parralax_strength'] == 'Very High'  or pimslo_config['parralax_strength'] == 'MAX':
+                        if pimslo_config['parralax_strength'] == 'None' or pimslo_config['parralax_strength'] == 'Low'  or pimslo_config['parralax_strength'] == 'Normal'  or pimslo_config['parralax_strength'] == 'High':
                             config["parralax_strength"] = pimslo_config["parralax_strength"]
                         else:
                             print("Config parralax_strength is not set to a valid parralax_strength ratio")
@@ -904,7 +904,7 @@ class PIMSLO(threading.Thread):
             self.parralax_strength_text = Text(self.parralax_strength_box, text="Parralax Strength", grid=[
                                           0, 0], size=20, font="Arial", color="white", bg="black", align="top")
             self.parralax_strength_text.text_color = "white"
-            self.parralax_strength_options = ButtonGroup(self.parralax_strength_box, options=["None","Low","Normal", "High","Very High","MAX"], grid=[
+            self.parralax_strength_options = ButtonGroup(self.parralax_strength_box, options=["None","Low","Normal", "High"], grid=[
                 1, 1], selected=config["parralax_strength"], horizontal=True, command=self.parralax_strength_settings, align="left")
             self.parralax_strength_options.text_size = 15
             self.parralax_strength_text.value = f"Parralax Strength: {self.parralax_strength_options.value_text}"
@@ -1825,7 +1825,8 @@ class PIMSLO(threading.Thread):
                 self.count = 0
                 count_limit = 8
                 self.minimized = False
-                self.previous_value = (int(self.encoder.position))
+                self.current_value = (int(self.encoder.position))
+                self.previous_value = self.current_value
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -2388,7 +2389,7 @@ class PIMSLO(threading.Thread):
                 return False
             if((self.shutter or self.is_button_pressed()) and self.allow_capture):
                 self.allow_capture = False
-                print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
+                print(f"\n(rotary_encoder_full_revolution-1): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
                 self.shutter = False
@@ -2406,7 +2407,7 @@ class PIMSLO(threading.Thread):
             elif (((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) and self.allow_capture):
                 self.allow_capture = False
                 print(
-                    f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
+                    f"\n(rotary_encoder_full_revolution-2): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
                 self.shutter = False
@@ -2446,8 +2447,6 @@ class PIMSLO(threading.Thread):
             'Low': 0.1,
             'Normal': 0.2,
             'High': 0.3,
-            'Very High': 0.4,
-            'MAX': 0.5
         }
 
         parralax_effect_strength = parralax_strength_mapping.get(config["parralax_strength"], 0.0)
