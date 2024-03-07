@@ -2451,6 +2451,7 @@ class PIMSLO(threading.Thread):
         }
 
         parralax_effect_strength = parralax_strength_mapping.get(config["parralax_strength"], 0.0)
+        print("(crop_and_save_image)Parralax Effect Strength", parralax_effect_strength)
         image = Image.open(image_path)
         original_width, original_height = image.size
 
