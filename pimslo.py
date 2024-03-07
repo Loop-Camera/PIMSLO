@@ -200,11 +200,11 @@ class PIMSLO(threading.Thread):
             print("pimslo_config : ", pimslo_config)
             if(pimslo_config != config):
                     print("Config File is different from default")
-                    if(pimslo_config["aspect_ratio"] != config["aspect_ratio"]):
-                        if pimslo_config['aspect_ratio'] == '16:9' or pimslo_config['aspect_ratio'] == '4:3'  or pimslo_config['aspect_ratio'] == '3:2'  or pimslo_config['aspect_ratio'] == '5:4'  or pimslo_config['aspect_ratio'] == '7:5'  or pimslo_config['aspect_ratio'] == '1:1':
-                            config["aspect_ratio"] = pimslo_config["aspect_ratio"]
+                    if(pimslo_config["parralax_strength"] != config["parralax_strength"]):
+                        if pimslo_config['parralax_strength'] == 'None' or pimslo_config['parralax_strength'] == 'Low'  or pimslo_config['parralax_strength'] == 'Normal'  or pimslo_config['parralax_strength'] == 'High'  or pimslo_config['parralax_strength'] == 'Very High'  or pimslo_config['parralax_strength'] == 'MAX':
+                            config["parralax_strength"] = pimslo_config["parralax_strength"]
                         else:
-                            print("Config aspect_ratio is not set to a valid aspect ratio")
+                            print("Config parralax_strength is not set to a valid parralax_strength ratio")
                     if(pimslo_config["format"] != config["format"]):
                         if pimslo_config['format'] == 'gif' or pimslo_config['format'] == 'mp4':
                             config["format"] = pimslo_config["format"]
@@ -237,7 +237,7 @@ class PIMSLO(threading.Thread):
                             "Config gif_framerate is not set to a number over 1 and below 30")
                     print("Default Variables have been updated")
         else:
-            config["aspect_ratio"] = '16:9'
+            config["parralax_strength"] = 'Normal'
             config["resolution"] = [1920,1080]
             config["format"] = 'gif'
             config["vid_framerate"] = 15
@@ -326,7 +326,7 @@ class PIMSLO(threading.Thread):
         pimslo_config['gif_framerate'] = default_config['gif_framerate']
         pimslo_config['resolution'] = default_config['resolution']
         pimslo_config['format'] = default_config['format']
-        pimslo_config['aspect_ratio'] = default_config['aspect_ratio']
+        pimslo_config['parralax_strength'] = default_config['parralax_strength']
         pimslo_config['photo_number'] = default_config['photo_number']
         
         # Reset the local config
@@ -335,7 +335,7 @@ class PIMSLO(threading.Thread):
         config['gif_framerate'] = default_config['gif_framerate']
         config['resolution'] = default_config['resolution']
         config['format'] = default_config['format']
-        config['aspect_ratio'] = default_config['aspect_ratio']
+        config['parralax_strength'] = default_config['parralax_strength']
         config['photo_number'] = default_config['photo_number']
 
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
@@ -798,7 +798,7 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'image_config_title'):
             self.image_config_title.show()
             self.show_clearbtn()
-            self.aspect_ratio_btn.show()
+            self.parralax_strength_btn.show()
             self.resolution_btn.show()
             self.loop_btn.show()
             self.framerate_btn.show()
@@ -820,9 +820,9 @@ class PIMSLO(threading.Thread):
                 1, 1], width=10, height=2)
             self.image_config_title.text_color = "black"
             self.image_config_title.bg = "white"
-            self.aspect_ratio_btn = PushButton(self.side_buttons, text="Aspect Ratio", grid=[
-                1, 2], width=10, height=2, command=self.aspect_ratio_fnc)
-            self.aspect_ratio_btn.text_color = "white"
+            self.parralax_strength_btn = PushButton(self.side_buttons, text="Parallax", grid=[
+                1, 2], width=10, height=2, command=self.parralax_strength_fnc)
+            self.parralax_strength_btn.text_color = "white"
             self.resolution_btn = PushButton(self.side_buttons, text="Resolution", grid=[
                 1, 3], width=10, height=2, command=self.resolution_fnc)
             self.resolution_btn.text_color = "white"
@@ -838,7 +838,7 @@ class PIMSLO(threading.Thread):
             self.close_image_config_btn = PushButton(self.side_buttons, text="X", grid=[
                 1, 7], width=10, height=1, command=self.close_image_config_window)
             self.close_image_config_btn.text_color = "white"
-            self.aspect_ratio_box = Box(self.preview_area, grid=[
+            self.parralax_strength_box = Box(self.preview_area, grid=[
                 1, 1], width="fill", height="fill", align="left")
             self.resolution_box = Box(self.preview_area, grid=[
                                       1, 1], width="fill", height="fill", align="left")
@@ -855,7 +855,7 @@ class PIMSLO(threading.Thread):
 
     def update_button_styles(self, active_btn):
         # List of all buttons
-        all_buttons = [self.aspect_ratio_btn, self.resolution_btn, self.loop_btn, self.framerate_btn, self.format_btn, self.image_config_title]
+        all_buttons = [self.parralax_strength_btn, self.resolution_btn, self.loop_btn, self.framerate_btn, self.format_btn, self.image_config_title]
 
         # Update the style of the other buttons
         for btn in all_buttons:
@@ -868,7 +868,7 @@ class PIMSLO(threading.Thread):
     
     def update_settings_box_styles(self, active_box):
         # List of all buttons
-        all_boxes = [self.format_box, self.aspect_ratio_box,
+        all_boxes = [self.format_box, self.parralax_strength_box,
                        self.resolution_box, self.framerate_box, self.loop_box]
 
         # Update the style of the other buttons
@@ -883,33 +883,33 @@ class PIMSLO(threading.Thread):
             self.resolution_options.hide()
         if hasattr(self, 'loop_count_label'):
             self.loop_count_label.hide()
-        if hasattr(self, 'aspect_options'):
-            self.aspect_options.hide()
+        if hasattr(self, 'parralax_strength_options'):
+            self.parralax_strength_options.hide()
     
-    def aspect_ratio_settings(self):
-        config["aspect_ratio"]= self.aspect_options.value
-        self.aspect_options.selected = config["aspect_ratio"]
-        self.aspect_ratio_text.value = f"Aspect Ratio: {self.aspect_options.value_text}"
+    def parralax_strength_settings(self):
+        config["parralax_strength"]= self.parralax_strength_options.value
+        self.parralax_strength_options.selected = config["parralax_strength"]
+        self.parralax_strength_text.value = f"Parralax Strength: {self.parralax_strength_options.value_text}"
         return
 
     # Your individual functions then become much simpler:
-    def aspect_ratio_fnc(self):
-        self.update_button_styles(self.aspect_ratio_btn)
-        self.update_settings_box_styles(self.aspect_ratio_box)
-        if hasattr(self, 'aspect_ratio_text'):
-            self.aspect_ratio_box.show()
-            self.aspect_ratio_text.show()
-            self.aspect_options.show()
+    def parralax_strength_fnc(self):
+        self.update_button_styles(self.parralax_strength_btn)
+        self.update_settings_box_styles(self.parralax_strength_box)
+        if hasattr(self, 'parralax_strength_text'):
+            self.parralax_strength_box.show()
+            self.parralax_strength_text.show()
+            self.parralax_strength_options.show()
         else:
-            self.aspect_ratio_text = Text(self.aspect_ratio_box, text="Aspect Ratio", grid=[
+            self.parralax_strength_text = Text(self.parralax_strength_box, text="Parralax Strength", grid=[
                                           0, 0], size=20, font="Arial", color="white", bg="black", align="top")
-            self.aspect_ratio_text.text_color = "white"
-            self.aspect_options = ButtonGroup(self.aspect_ratio_box, options=["16:9","4:3","3:2", "5:4","7:5","1:1"], grid=[
-                1, 1], selected=config["aspect_ratio"], horizontal=True, command=self.aspect_ratio_settings, align="left")
-            self.aspect_options.text_size = 15
-            self.aspect_ratio_text.value = f"Aspect Ratio: {self.aspect_options.value_text}"
-            self.aspect_options.text_color = "white"
-            self.aspect_ratio_text.text_color = "white"
+            self.parralax_strength_text.text_color = "white"
+            self.parralax_strength_options = ButtonGroup(self.parralax_strength_box, options=["None","Low","Normal", "High","Very High","Max"], grid=[
+                1, 1], selected=config["parralax_strength"], horizontal=True, command=self.parralax_strength_settings, align="left")
+            self.parralax_strength_options.text_size = 15
+            self.parralax_strength_text.value = f"Parralax Strength: {self.parralax_strength_options.value_text}"
+            self.parralax_strength_options.text_color = "white"
+            self.parralax_strength_text.text_color = "white"
         
     def resolution_fnc(self):
         self.update_button_styles(self.resolution_btn)
@@ -1015,14 +1015,14 @@ class PIMSLO(threading.Thread):
     def close_image_config_window(self):
         self.image_config_title.hide()
         self.hide_clearbtn()
-        self.aspect_ratio_btn.hide()
+        self.parralax_strength_btn.hide()
         self.resolution_btn.hide()
         self.loop_btn.hide()
         self.framerate_btn.hide()
         self.format_btn.hide()
         self.close_image_config_btn.hide()
         self.format_box.hide()
-        self.aspect_ratio_box.hide()
+        self.parralax_strength_box.hide()
         self.resolution_box.hide()
         self.framerate_box.hide()
         self.format_box.hide()
@@ -1042,9 +1042,9 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'format_options'):
             self.format_text.hide()
             self.format_options.hide()
-        if hasattr(self, 'aspect_ratio_text'):
-            self.aspect_ratio_text.hide()
-            self.aspect_options.hide()
+        if hasattr(self, 'parralax_strength_text'):
+            self.parralax_strength_text.hide()
+            self.parralax_strength_options.hide()
         self.update_button_styles(self.image_config_title)
 
         self.show_buttons()
@@ -2421,7 +2421,6 @@ class PIMSLO(threading.Thread):
             return False
     
     def crop_picture(self, pic_path):
-        max_crop_percentage = 0.15  # Maximum crop percentage from each side
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
@@ -2442,13 +2441,23 @@ class PIMSLO(threading.Thread):
         os.remove(pic_path)
     
     def crop_and_save_image(self, image_path, image_index, total_images=4):
-        max_crop_percentage = 0.2  # Maximum crop percentage from each side
+        parralax_strength_mapping = {
+            'None': 0.0,
+            'Low': 0.1,
+            'Normal': 0.2,
+            'High': 0.3,
+            'Very High': 0.4,
+            'MAX': 0.5
+        }
+
+        parralax_effect_strength = parralax_strength_mapping.get(config["parralax_strength"], 0.0)
         image = Image.open(image_path)
         original_width, original_height = image.size
 
         crop_ratio = (image_index - 1) / (total_images - 1)
-        left_crop = crop_ratio * (original_width * max_crop_percentage)
-        right_crop = (1 - crop_ratio) * (original_width * max_crop_percentage)
+        left_crop = crop_ratio * (original_width * parralax_effect_strength)
+        right_crop = (1 - crop_ratio) * (original_width *
+                                         parralax_effect_strength)
 
         cropped_image = image.crop(
             (left_crop, 0, original_width - right_crop, original_height))
