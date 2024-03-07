@@ -1812,10 +1812,12 @@ class PIMSLO(threading.Thread):
                 print("(pic_preview) Window ID not found")
             
             while(1):
+                time.sleep(0.25)
                 self.setup_directories()
                 self.button_1.image = "./assets/imgs/red-0.png"
                 self.button_1.command = lambda: self.shutter_enable
                 self.shutter = False
+                self.allow_capture = True
                 error = False
                 time.sleep(0.25)
                 self.pic_path = os.path.join(self.pic_dir, "captured.png")
@@ -1918,6 +1920,7 @@ class PIMSLO(threading.Thread):
                     subprocess.Popen(
                         ['xdotool', 'windowminimize', self.window_id])
                     self.process_picture()
+                    time.sleep(1.5)
         
     def run(self):
         self.initialize_main_menu()
@@ -2298,9 +2301,6 @@ class PIMSLO(threading.Thread):
         
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
-            success = self.run_with_timeout(self.autofocus_wrapper, 3)
-            if not success:
-                print(f"(update_image):Autofocus did not complete in time")
             self.button_1.image = image_path
             self.count = 0
         
@@ -2386,7 +2386,8 @@ class PIMSLO(threading.Thread):
                     if(self.button_1.image != "./assets/imgs/red-0.png"):
                         self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            if(self.shutter or self.is_button_pressed()):
+            if((self.shutter or self.is_button_pressed()) and self.allow_capture):
+                self.allow_capture = False
                 print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 self.current_value = (int(self.encoder.position))
                 self.previous_value = self.current_value
@@ -2402,7 +2403,8 @@ class PIMSLO(threading.Thread):
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif ((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )):
+            elif (((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) and self.allow_capture):
+                self.allow_capture = False
                 print(
                     f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 self.current_value = (int(self.encoder.position))
