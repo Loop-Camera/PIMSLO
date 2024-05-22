@@ -43,6 +43,13 @@ The wireless AP should be displayed as
 SSID:Pimslo
 Passphrase:pimslo123
 
+## Manually Create GIFs/MP4s
+
+```
+python manual-gif.py -i my_image.png
+python manual-gif.py -g my_output.gif -m my_output.mp4
+```
+
 ## Various Features and To-do list
   - Videos
 
