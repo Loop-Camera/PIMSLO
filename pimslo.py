@@ -2158,7 +2158,6 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def bulk_process(self):
-        def bulk_process(self):
         # Iterate through each subfolder in the originals folder
         for folder_name in os.listdir(self.originals_folder):
             folder_path = os.path.join(self.originals_folder, folder_name)

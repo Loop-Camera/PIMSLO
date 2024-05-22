@@ -50,6 +50,10 @@ python manual-gif.py -i my_image.png
 python manual-gif.py -g my_output.gif -m my_output.mp4
 ```
 
+
+## Manually Create JUST an MP4 from a GIF
+`ffmpeg -hide_banner -loglevel error -stream_loop 9 -i {INPUT}.gif -c:v libx264 -crf 18 -pix_fmt yuv420p {OUTPUT}.mp4`
+
 ## Various Features and To-do list
   - Videos
 
