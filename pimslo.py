@@ -87,23 +87,10 @@ def read_and_increment_photo_number(config):
 default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
 
-# Function to create the filename
-def create_filename(hostname):
-    photo_number = read_and_increment_photo_number(config)
-    filename = f"{hostname}{photo_number:06}"
-    print("Generated Filename:", filename)
-    return filename
-
 def extract_number(file):
     # Extract the numerical part of the filename
     match = re.search(r'\d+', file)
     return int(match.group()) if match else 0
-        
-def extract_timestamp(filename):
-    # Assuming the format is always like 'YYYYMMDD_HHMMSS.ext'
-    timestamp_str = filename.split('.')[0]  # Remove the extension
-    # Convert the timestamp string into a datetime object
-    return datetime.datetime.strptime(timestamp_str, '%Y%m%d_%H%M%S')
 
 def get_window_id(get_window_id_command):
     window_process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -246,8 +233,8 @@ class PIMSLO(threading.Thread):
         
         self.hostname = get_hostname()
         self.recording = False
+        self.filename = None
         self.current_file_index = 0
-        self.current_date = time.strftime("%Y%m%d_%H%M%S")
         self.video_final_dir = "/home/pi/Videos/final"
         self.drive_location = "/home/pi/drive/Garage_Videos/"
         self.usb_option = None
@@ -291,6 +278,12 @@ class PIMSLO(threading.Thread):
         GPIO.setup(17, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
         print("Setup Complete")
     
+    # Function to create the filename
+    def create_filename(self):
+        photo_number = read_and_increment_photo_number(config)
+        self.filename = f"{self.hostname}{photo_number:06}"
+        print("Generated Filename:", self.filename)
+        
     def show_clearbtn(self):
         self.clear_btn_1.show()
         self.clear_btn_2.show()
@@ -1813,6 +1806,7 @@ class PIMSLO(threading.Thread):
             
             while(1):
                 time.sleep(0.25)
+                self.create_filename()
                 self.setup_directories()
                 self.button_1.image = "./assets/imgs/red-0.png"
                 self.button_1.command = lambda: self.shutter_enable
@@ -2008,11 +2002,10 @@ class PIMSLO(threading.Thread):
         self.pixel.brightness = 0
         
     def setup_directories(self):
-        self.current_date = time.strftime("%Y%m%d_%H%M%S")
-        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
-        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+        self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
+        self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
         self.originals_folder = "/home/pi/Pictures/originals"
-        self.originals_dir = f"{self.originals_folder}/{self.current_date}"
+        self.originals_dir = f"{self.originals_folder}/{self.filename}"
         os.makedirs(self.originals_dir, exist_ok=True)
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
@@ -2076,8 +2069,7 @@ class PIMSLO(threading.Thread):
                 for frame in frames:
                     f.write(f"file '{frame}'\n")
             print("(reorder_and_combine_frames)Making Final Video")
-            filename = create_filename(self.hostname)
-            final_video_path = os.path.join(self.video_final_dir, f"{filename}.mp4")
+            final_video_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4")
             subprocess.run(f'ffmpeg -hide_banner -loglevel error -safe 0 -f concat -i {frame_list_path} -c:v libx264 -vf "fps={str(config["vid_framerate"])}" -y {final_video_path}', shell=True)
             # TODO: Create a Low Quality Preview GIF using the MP4
             # Return that, so the user can see what they did
@@ -2166,7 +2158,7 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
         
     def bulk_process(self):
-        previous_datestring = self.current_date
+        def bulk_process(self):
         # Iterate through each subfolder in the originals folder
         for folder_name in os.listdir(self.originals_folder):
             folder_path = os.path.join(self.originals_folder, folder_name)
@@ -2182,15 +2174,14 @@ class PIMSLO(threading.Thread):
                         print(f"Empty file found and deleted: {pic_path}")
                         os.remove(pic_path)
                     else:
-                        print(f"(bulk_process):captured.png found in {folder_path}")
+                        print(f"(bulk_process): captured.png found in {folder_path}")
                         # recreate folder structure
-                        
-                        date_string = folder_path.split('/')[-1]
-                        self.current_date = date_string
-                        self.pic_dir = f"/home/pi/Pictures/raw/{self.current_date}"
-                        self.video_raw_dir = f"/home/pi/Videos/raw/{self.current_date}"
+                        self.filename = folder_name
+                        self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
+                        self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
                         self.originals_folder = "/home/pi/Pictures/originals"
                         self.originals_dir = f"{self.originals_folder}/{self.current_date}"
+                        self.originals_dir = folder_path
                         os.makedirs(self.originals_dir, exist_ok=True)
                         os.makedirs(self.pic_dir, exist_ok=True)
                         os.makedirs(self.video_raw_dir, exist_ok=True)
@@ -2199,16 +2190,14 @@ class PIMSLO(threading.Thread):
                         # Process the image
                         self.crop_picture(pic_path)
                         self.create_gif()
-                    
+
                     shutil.rmtree(folder_path)
-                    print(f"(bulk_process)Deleted folder: {folder_path}")
-                        
+                    print(f"(bulk_process) Deleted folder: {folder_path}")
+
                 else:
-                    print(
-                        f"(bulk_process)No captured.png found in {folder_path}")
+                    print(f"(bulk_process) No captured.png found in {folder_path}")
                     shutil.rmtree(folder_path)
-                    print(f"(bulk_process)Deleted folder: {folder_path}")
-        self.current_date = previous_datestring
+                    print(f"(bulk_process) Deleted folder: {folder_path}")
                     
         
     def process_picture(self):
@@ -2475,8 +2464,7 @@ class PIMSLO(threading.Thread):
                 f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
 
         # Create a gif from the pictures
-        filename = create_filename(self.hostname)
-        self.gif_path = os.path.join(self.video_final_dir, f"{filename}.gif")
+        self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
 
         gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
         print("(create_gif)", gif_command)
