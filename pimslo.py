@@ -1372,20 +1372,23 @@ class PIMSLO(threading.Thread):
                     self.host = socket.gethostname()
                     self.ip_address = s.getsockname()[0]
                     self.ssid = os.popen("iwgetid -r").read()
-                    print(f'(wifi_check) WiFi ✅ {time.strftime("%Y%m%d_%H%M%S")}')
+                    print(f'(wifi_check) HOTSPOT ENABLED ✅')
                     self.wifi_status = True
                     self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
                 except IndexError:
                     self.wifi_status = False
                     print(
-                        f'(wifi_check) WiFi ❌{time.strftime("%Y%m%d_%H%M%S")}')
+                    f'(wifi_check) HOTSPOT DISABLED ❌{time.strftime("%Y%m%d_%H%M%S")}')
                     self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
             try:
                 response = urllib.request.urlopen('http://www.google.com')
                 self.internet_status = True
+                print(f'(wifi_check) WiFi ✅')
             except Exception as e:
+                print(
+                    f'(wifi_check) WiFi ❌{time.strftime("%Y%m%d_%H%M%S")}')
                 print("Internet Not Connected")
                 self.internet_status = False
             time.sleep(45)
