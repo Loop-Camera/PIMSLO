@@ -256,7 +256,10 @@ class PIMSLO(threading.Thread):
         self.led_off()
         
         # cleanup old files
-        if(config["raws"] == False):
+        if bool(config["raws"]) == True:
+            print(f"No Cleanup")
+        else:
+            print(f"Cleaning Up")
             self.cleanup()
         
         self.app = App(title="PIMSLO", bg="black", width=1280, height=960)
@@ -1410,7 +1413,7 @@ class PIMSLO(threading.Thread):
                             self.video_button.bg = "white"
                 time.sleep(1.25)
         except KeyboardInterrupt:
-            if(config["raws"] == False):
+            if(bool(config["raws"]) == False):
                 GPIO.cleanup()
             
     def usb_settings(self):
@@ -2152,7 +2155,7 @@ class PIMSLO(threading.Thread):
         step_text.value = "Cleaning up..."
         self.processing_window.update()
         self.processing_window.show()
-        if(config["raws"] == False):
+        if(bool(config["raws"]) == False):
             self.cleanup()
         time.sleep(1)
         self.led_off()
@@ -2278,7 +2281,7 @@ class PIMSLO(threading.Thread):
 
         # cleanup old files and setup new directories
         print("(process_picture)Cleanup and return to main menu")
-        if (config["raws"] == False):
+        if (bool(config["raws"]) == False):
             self.cleanup()
         self.led_off()
         step_text.hide()
@@ -2455,8 +2458,12 @@ class PIMSLO(threading.Thread):
                     self.crop_and_save_image(cropped_pic_path, index)
 
                 # remove the original picture
-                if config["raws"] == False:
+                if bool(config["raws"]) == True:
+                    print(f"Keeping {pic_path}")
+                else:
+                    print(f"Removing {pic_path}")
                     os.remove(pic_path)
+                    
                 break  # Exit the loop if all cropped images are created successfully
 
             except Exception as e:
