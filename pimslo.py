@@ -2204,96 +2204,6 @@ class PIMSLO(threading.Thread):
                     print(f"(bulk_process) Deleted folder: {folder_path}")
                     
         
-    def process_picture(self):
-        # check to see if self.pic_path exists. If not, return
-        if not self.pic_path or not os.path.exists(self.pic_path):
-            return
-        with interrupt_lock:
-            self.interrupt = True
-            
-        self.hide_buttons()
-        self.photo_button.hide()
-        self.video_button.hide()
-        self.analog_gain_button.hide()
-        self.brightness_button.hide()
-        self.wifi_status_button.hide()
-
-        self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
-            1, 1], width=10, height=2)
-        self.clear_btn_2 = PushButton(self.top_menu, text="", grid=[
-            2, 1], width=10, height=2)
-        self.clear_btn_3 = PushButton(self.top_menu, text="", grid=[
-            3, 1], width=15, height=2)
-        self.clear_btn_4 = PushButton(self.top_menu, text="", grid=[
-            4, 1], width=15, height=2)
-        self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
-            5, 1], width=12, height=2)
-        self.reset_clearbtn()
-        step_text = Text(self.preview_area, color="white", text="GIF:", size=18, grid=[1,1])
-        step_text.text_color = "white"
-        self.green_led_on(0.1)
-        
-        while True:
-            try:
-                # copy the original picture to the self.originals_dir
-                self.original_pic_path = shutil.copy2(
-                    self.pic_path, self.originals_dir)
-                self.clear_btn_1.bg = "white"
-                print("(crop_picture) Copied original picture to originals directory")
-                self.preview_picture = Picture(
-                    self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
-                print("(process_picture) Cropping Picture And Extracting Frames")
-                # Crop the picture
-                self.crop_picture(self.pic_path)
-
-                self.clear_btn_2.bg = "white"
-                self.clear_btn_3.bg = "white"
-
-                print("(process_picture) Creating GIF")
-                self.create_gif()
-
-                # Check if the GIF file was created and is not empty
-                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
-                    raise Exception("GIF file was not created or is empty")
-
-                self.clear_btn_5.bg = "white"
-                self.green_led_on(0.8)
-                # show the newly created GIF on the screen
-                self.preview_picture.image = self.gif_path
-
-                start_time = time.time()
-
-                while time.time() - start_time < 4:
-                    # self.preview_area.show()
-                    # sleep for a short time to prevent high CPU usage
-                    time.sleep(0.15)
-
-                break  # Exit the loop if the task is successful
-
-            except Exception as e:
-                print(f"(process_picture) Error: {str(e)}")
-                error_window = Window(self.app, title="Error",
-                                    height=200, width=400)
-                error_text = Text(error_window, text=f"Error processing picture: {str(e)}\nRetrying...", size=14)
-                error_window.show()
-                time.sleep(3)
-                error_window.destroy()
-
-        # cleanup old files and setup new directories
-        print("(process_picture)Cleanup and return to main menu")
-        if (bool(config["raws"]) == False):
-            self.cleanup()
-        self.led_off()
-        step_text.hide()
-        self.preview_picture.hide()
-        self.photo_button.show()
-        self.video_button.show()
-        self.analog_gain_button.show()
-        self.brightness_button.show()
-        self.wifi_status_button.show()
-        self.hide_clearbtn()
-        self.show_buttons()
-        self.interrupt = False
         
     def update_image(self, current_value, previous_value):
         # Calculate the change in the encoder value
@@ -2319,7 +2229,7 @@ class PIMSLO(threading.Thread):
         
     def rotary_encoder_full_revolution(self):
         try:
-            time.sleep(0.5)
+            time.sleep(0.25)
             self.current_value = (int(self.encoder.position))
             with interrupt_lock:
                 interrupted = self.interrupt
@@ -2432,7 +2342,8 @@ class PIMSLO(threading.Thread):
         except OSError as e:
             print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")
             return False
-    
+
+
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
@@ -2442,7 +2353,11 @@ class PIMSLO(threading.Thread):
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
-        while True:
+        retry_count = 0
+        max_retries = 3
+        quit_retrying = False
+
+        while retry_count < max_retries and not quit_retrying:
             try:
                 for index, command in enumerate(crop_commands, start=1):
                     subprocess.run(command, shell=True, check=True)
@@ -2463,17 +2378,125 @@ class PIMSLO(threading.Thread):
                 else:
                     print(f"Removing {pic_path}")
                     os.remove(pic_path)
-                    
+
                 break  # Exit the loop if all cropped images are created successfully
 
             except Exception as e:
+                retry_count += 1
                 print(f"(crop_picture) Error: {str(e)}")
                 error_window = Window(self.app, title="Error", height=200, width=400)
-                error_text = Text(error_window, text=f"Error cropping picture: {str(e)}\nRetrying...", size=14)
+                error_text = Text(error_window, text=f"Error cropping picture: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
+                quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
                 error_window.show()
                 time.sleep(3)
                 error_window.destroy()
+
+        return quit_retrying
     
+    
+    def process_picture(self):
+        # check to see if self.pic_path exists. If not, return
+        if not self.pic_path or not os.path.exists(self.pic_path):
+            return
+        with interrupt_lock:
+            self.interrupt = True
+
+        self.hide_buttons()
+        self.photo_button.hide()
+        self.video_button.hide()
+        self.analog_gain_button.hide()
+        self.brightness_button.hide()
+        self.wifi_status_button.hide()
+
+        self.clear_btn_1 = PushButton(self.top_menu, text="", grid=[
+            1, 1], width=10, height=2)
+        self.clear_btn_2 = PushButton(self.top_menu, text="", grid=[
+            2, 1], width=10, height=2)
+        self.clear_btn_3 = PushButton(self.top_menu, text="", grid=[
+            3, 1], width=15, height=2)
+        self.clear_btn_4 = PushButton(self.top_menu, text="", grid=[
+            4, 1], width=15, height=2)
+        self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
+            5, 1], width=12, height=2)
+        self.reset_clearbtn()
+        step_text = Text(self.preview_area, color="white",
+                        text="GIF:", size=18, grid=[1, 1])
+        step_text.text_color = "white"
+        self.green_led_on(0.1)
+
+        retry_count = 0
+        max_retries = 3
+        quit_retrying = False
+
+        while retry_count < max_retries and not quit_retrying:
+            try:
+                # copy the original picture to the self.originals_dir
+                self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
+                self.clear_btn_1.bg = "white"
+                print("(crop_picture) Copied original picture to originals directory")
+                self.preview_picture = Picture(
+                    self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
+                print("(process_picture) Cropping Picture And Extracting Frames")
+                # Crop the picture
+                quit_retrying = self.crop_picture(self.pic_path)
+
+                if quit_retrying:
+                    break
+
+                self.clear_btn_2.bg = "white"
+                self.clear_btn_3.bg = "white"
+
+                print("(process_picture) Creating GIF")
+                quit_retrying = self.create_gif()
+
+                if quit_retrying:
+                    break
+
+                # Check if the GIF file was created and is not empty
+                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
+                    raise Exception("GIF file was not created or is empty")
+
+                self.clear_btn_5.bg = "white"
+                self.green_led_on(0.8)
+                # show the newly created GIF on the screen
+                self.preview_picture.image = self.gif_path
+
+                start_time = time.time()
+
+                while time.time() - start_time < 4:
+                    # self.preview_area.show()
+                    # sleep for a short time to prevent high CPU usage
+                    time.sleep(0.15)
+
+                break  # Exit the loop if the task is successful
+
+            except Exception as e:
+                retry_count += 1
+                print(f"(process_picture) Error: {str(e)}")
+                error_window = Window(self.app, title="Error",
+                                    height=200, width=400)
+                error_text = Text(error_window, text=f"Error processing picture: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
+                quit_button = PushButton(
+                    error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
+                error_window.show()
+                time.sleep(3)
+                error_window.destroy()
+
+        if quit_retrying or retry_count >= max_retries:
+            print("(process_picture) Quitting or maximum retries reached. Returning to main window.")
+            self.interrupt = False
+            self.return_to_main_window()
+            return
+
+        # cleanup old files and setup new directories
+        print("(process_picture)Cleanup and return to main menu")
+        if (bool(config["raws"]) == False):
+            self.cleanup()
+        self.led_off()
+        step_text.hide()
+        self.preview_picture.hide()
+        self.return_to_main_window()
+
     def crop_and_save_image(self, image_path, image_index, total_images=4):
         parralax_strength_mapping = {
             'None': 0.0,
@@ -2500,7 +2523,11 @@ class PIMSLO(threading.Thread):
         cropped_image.save(output_path)
 
     def create_gif(self):
-        while True:
+        retry_count = 0
+        max_retries = 3
+        quit_retrying = False
+
+        while retry_count < max_retries and not quit_retrying:
             try:
                 # create a file with the following text inside it
                 with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
@@ -2523,7 +2550,7 @@ class PIMSLO(threading.Thread):
                     raise Exception("GIF file was not created or is empty")
 
                 self.usb_path = check_usb_drives()
-                if(self.usb_path):
+                if (self.usb_path):
                     # Copy the gif to the USB drive/PIMSLO
                     os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
                     shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
@@ -2531,13 +2558,29 @@ class PIMSLO(threading.Thread):
                 break  # Exit the loop if the task is successful
 
             except Exception as e:
+                retry_count += 1
                 print(f"(create_gif) Error: {str(e)}")
-                error_window = Window(self.app, title="Error", height=200, width=400)
-                error_text = Text(error_window, text=f"Error creating GIF: {str(e)}\nRetrying...", size=14)
-                error_window.show()
-                time.sleep(3)
-                error_window.destroy()
-        
+                error_window = Window(self.app, title="Error",
+                                    height=200, width=400)
+                error_text = Text(error_window, text=f"Error creating GIF: {(e)}\nRetrying {retry_count}/{max_retries}", size=14)
+                quit_button = PushButton(
+                    error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
+            error_window.show()
+            time.sleep(3)
+            error_window.destroy()
+
+        return quit_retrying
+
+
+    def return_to_main_window(self):
+        self.photo_button.show()
+        self.video_button.show()
+        self.analog_gain_button.show()
+        self.brightness_button.show()
+        self.wifi_status_button.show()
+        self.hide_clearbtn()
+        self.show_buttons()
+        self.interrupt = False
 
 if __name__ == '__main__':
     try:
