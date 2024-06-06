@@ -249,6 +249,7 @@ class PIMSLO(threading.Thread):
         self.sharpness_state = False
         self.photo = False
         self.wifi_status = False
+        self.internet_status = False
         self.shutter = False
         
         # Initialize GPIOs and peripherals
@@ -1381,6 +1382,12 @@ class PIMSLO(threading.Thread):
                         f'(wifi_check) WiFi ❌{time.strftime("%Y%m%d_%H%M%S")}')
                     self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
+            try:
+                response = urllib.request.urlopen('http://www.google.com')
+                self.internet_status = True
+            except Exception as e:
+                print("Internet Not Connected")
+                self.internet_status = False
             time.sleep(45)
         
     def gpio_switch(self):
@@ -1697,13 +1704,12 @@ class PIMSLO(threading.Thread):
         
         self.clear_btn_1.bg = "white"
         print("(sync_rclone)Checking for Internet Connection")
-        try:
-            response = urllib.request.urlopen('http://www.google.com')
+        if self.internet_status == True:
             print("(sync_rclone)Internet Connection Found")
             self.wifi_error = False
             self.clear_btn_1.bg = "white"
             self.app.update()
-        except:
+        else:
             self.error_clearbtn()
             self.app.update()
             print("(sync_rclone)No Internet Connection Found")
@@ -2493,11 +2499,10 @@ class PIMSLO(threading.Thread):
             self.format_text.text_color = "white"
     
     def upload_to_google_drive(self):
-        if self.wifi_status:
+        if self.wifi_status and self.internet_status:
             print("(upload_to_google_drive) Uploading GIF to Google Drive")
             try:
-                response = urllib.request.urlopen('http://www.google.com')
-                print("(sync_rclone)Internet Connection Found")
+                print("(upload_to_google_drive)Internet Connection Found")
                 # Upload the GIF using rclone
                 subprocess.run(["rclone", "copy", self.gif_path, self.drive_location], check=True)
                 print("(upload_to_google_drive) GIF uploaded successfully")
@@ -2575,14 +2580,14 @@ class PIMSLO(threading.Thread):
 
                 start_time = time.time()
 
-                if config["auto_upload"] == "OFF" or self.wifi_status is False:
+                if self.internet_status is False:
                     print("(process_picture) Auto Upload is OFF, showing the GIF")
                     while time.time() - start_time < 4:
                         # self.preview_area.show()
                         # sleep for a short time to prevent high CPU usage
                         time.sleep(0.15)
                 else:
-                    print("(process_picture) Auto Upload is ON")
+                    print("(process_picture) Auto Upload is ON and we have internet")
 
                 break  # Exit the loop if the task is successful
 
@@ -2605,7 +2610,7 @@ class PIMSLO(threading.Thread):
             return
         
         # Check if auto-upload is enabled
-        if config["auto_upload"] == "ON":
+        if config["auto_upload"] == "ON" and self.internet_status is True:
             # Create a new thread for uploading the GIF
             upload_thread = threading.Thread(target=self.upload_to_google_drive)
             upload_thread.start()
