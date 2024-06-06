@@ -236,7 +236,7 @@ class PIMSLO(threading.Thread):
         self.filename = None
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
-        self.drive_location = "/home/pi/drive/Garage_Videos/"
+        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
@@ -829,7 +829,7 @@ class PIMSLO(threading.Thread):
             self.framerate_btn = PushButton(self.side_buttons, text="Framerate", grid=[
                 1, 5], width=10, height=2, command=self.framerate_fnc)
             self.framerate_btn.text_color = "white"
-            self.format_btn = PushButton(self.side_buttons, text="Format", grid=[
+            self.format_btn = PushButton(self.side_buttons, text="Auto Upload", grid=[
                 1, 6], width=10, height=2, command=self.format_fnc)
             self.format_btn.text_color = "white"
             self.close_image_config_btn = PushButton(self.side_buttons, text="X", grid=[
@@ -992,7 +992,7 @@ class PIMSLO(threading.Thread):
             self.format_options.show()
         else:
             # Format Title
-            self.format_text = Text(self.format_box, text="Format", grid=[
+            self.format_text = Text(self.format_box, text="Auto Upload", grid=[
                 0, 0], size=20, font="Arial", color="white", bg="black")
             self.format_text.text_color = "white"
             # Resolution ButtonGroup Options
@@ -1006,7 +1006,7 @@ class PIMSLO(threading.Thread):
                 1, 9], selected=self.format_option, horizontal=True, command=self.format_settings)
             self.format_options.text_size = 16
             self.format_options.text_color = "white"
-            self.format_text.value = f"Format: {self.format_options.value_text}"
+            self.format_text.value = f"Auto Upload: {self.format_options.value_text}"
             self.format_text.text_color = "white"
             
     def close_image_config_window(self):
@@ -1430,7 +1430,7 @@ class PIMSLO(threading.Thread):
             # Handle invalid option here
             pass
         # Update resolution settings in GUI
-        self.format_text.value = f"Format: {self.format_options.value}"
+        self.format_text.value = f"Auto Upload: {self.format_options.value}"
         
     def resolution_settings(self):
         self.resolution_options.value = self.res_option
@@ -1461,7 +1461,6 @@ class PIMSLO(threading.Thread):
         self.app.update()
         self.clear_btn_1.bg = "white"
         time.sleep(1)
-        
         # List all files in the directory
         files = os.listdir(self.video_final_dir)
 
@@ -1474,47 +1473,126 @@ class PIMSLO(threading.Thread):
         self.usb_text.value = "Syncing..."
         self.clear_btn_2.bg = "white"
         self.app.update()
+
+        quit_format_exports = False
+
         # Iterate over gif files to ensure mp4 version exists
         for gif in gif_files:
+            if quit_format_exports:
+                break
+
             base_name = os.path.splitext(gif)[0]
             mp4_version = base_name + ".mp4"
             self.clear_btn_3.bg = "white"
             current_count += 1
             self.usb_text.value = f"{current_count}/{total_files}:{mp4_version}"
             self.app.update()
+
             if mp4_version not in mp4_files:
                 input_path = os.path.join(self.video_final_dir, gif)
                 output_path = os.path.join(self.video_final_dir, mp4_version)
-                # Convert gif to mp4
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-stream_loop", "9", "-i", input_path, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", output_path])
-                mp4_files.add(mp4_version)
-                self.clear_btn_3.bg = "black"
-                self.app.update()
-                
+
+                retry_count = 0
+                max_retries = 3
+                skip_file = False
+
+                while retry_count < max_retries and not skip_file:
+                    try:
+                        # Convert gif to mp4
+                        result = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-stream_loop", "9", "-i", input_path,
+                                                "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", output_path], capture_output=True, text=True)
+
+                        if result.returncode != 0:
+                            raise Exception(f"Error converting {gif} to MP4: {result.stderr}")
+
+                        mp4_files.add(mp4_version)
+                        self.clear_btn_3.bg = "black"
+                        self.app.update()
+                        break
+
+                    except Exception as e:
+                        retry_count += 1
+                        print(f"(format_exports) Error: {str(e)}")
+                        error_window = Window(
+                            self.app, title="Error", height=200, width=400)
+                        error_text = Text(error_window, text=f"Error converting {gif} to MP4: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
+                        quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_format_exports', True))
+                        skip_button = PushButton(
+                            error_window, text="SKIP", command=lambda: setattr(self, 'skip_file', True))
+                        error_window.show()
+                        time.sleep(3)
+                        error_window.destroy()
+
+                if quit_format_exports or (retry_count >= max_retries and not skip_file):
+                    print(
+                        "(format_exports) Quitting or maximum retries reached. Returning to Sync menu.")
+                    break
+
         self.clear_btn_3.bg = "white"
-        # Iterate over mp4 files to ensure gif version exists
-        for mp4 in mp4_files:
-            base_name = os.path.splitext(mp4)[0]
-            gif_version = base_name + ".gif"
-            self.clear_btn_4.bg = "white"
-            current_count += 1
-            self.usb_text.value = f"{current_count}/{total_files}:{mp4_version}"
-            self.app.update()
-            if gif_version not in gif_files:
-                input_path = os.path.join(self.video_final_dir, mp4)
-                output_path = os.path.join(self.video_final_dir, gif_version)
-                # Convert mp4 to gif
-                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", input_path, output_path])
-                gif_files.add(gif_version)
-                self.clear_btn_4.bg = "black"
+
+        if not quit_format_exports:
+            # Iterate over mp4 files to ensure gif version exists
+            for mp4 in mp4_files:
+                if quit_format_exports:
+                    break
+
+                base_name = os.path.splitext(mp4)[0]
+                gif_version = base_name + ".gif"
+                self.clear_btn_4.bg = "white"
+                current_count += 1
+                self.usb_text.value = f"{current_count}/{total_files}:{mp4_version}"
                 self.app.update()
+
+                if gif_version not in gif_files:
+                    input_path = os.path.join(self.video_final_dir, mp4)
+                    output_path = os.path.join(self.video_final_dir, gif_version)
+
+                    retry_count = 0
+                    max_retries = 3
+                    skip_file = False
+
+                    while retry_count < max_retries and not skip_file:
+                        try:
+                            # Convert mp4 to gif
+                            result = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error",
+                                                    "-i", input_path, output_path], capture_output=True, text=True)
+
+                            if result.returncode != 0:
+                                raise Exception(f"Error converting {mp4} to GIF: {result.stderr}")
+
+                            gif_files.add(gif_version)
+                            self.clear_btn_4.bg = "black"
+                            self.app.update()
+                            break
+
+                        except Exception as e:
+                            retry_count += 1
+                            print(f"(format_exports) Error: {str(e)}")
+                            error_window = Window(
+                                self.app, title="Error", height=200, width=400)
+                            error_text = Text(error_window, text=f"Error converting {mp4} to GIF: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
+                            quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_format_exports', True))
+                            skip_button = PushButton(error_window, text="SKIP", command=lambda: setattr(self, 'skip_file', True))
+                            error_window.show()
+                            time.sleep(3)
+                            error_window.destroy()
+
+                    if quit_format_exports or (retry_count >= max_retries and not skip_file):
+                        print(
+                            "(format_exports) Quitting or maximum retries reached. Returning to Sync menu.")
+                        break
+
+        # Update the file count and detail text
+        gif_count = len(glob.glob(os.path.join(self.video_final_dir, "**", "*.gif"), recursive=True))
+        mp4_count = len(glob.glob(os.path.join(self.video_final_dir, "**", "*.mp4"), recursive=True))
+        self.file_count = str(gif_count + mp4_count)
         
         self.clear_btn_4.bg = "white"
         self.clear_btn_5.bg = "white"
         self.usb_text.value = "Success!"
         self.app.update()
         time.sleep(2)
-        self.detail_text.value = detail_text_backup
+        self.detail_text.value = self.file_count + " total items to Sync"
         self.usb_text.value = usb_text_backup
         self.rclone_text.value = rclone_text_backup
         self.format_text.value = format_text_backup
@@ -1662,7 +1740,7 @@ class PIMSLO(threading.Thread):
                 # If it doesn't exist, create it using POpen
                 Popen(['mkdir', str(self.drive_location) + date_str])
             upload_recording_command = ['rsync', '-avzP', '--update', '--append',
-                                      self.video_final_dir,  str(self.drive_location) + date_str + "/"]
+                                      self.video_final_dir,  str(self.drive_location) + "/"]
             print("Upload Image(s) Command: " + ' '.join(upload_recording_command))
             self.clear_btn_2.bg = "white"
             self.clear_btn_3.bg = "white"
@@ -2392,7 +2470,41 @@ class PIMSLO(threading.Thread):
                 error_window.destroy()
 
         return quit_retrying
+   
+    def format_fnc(self):
+        self.update_button_styles(self.format_btn)
+        self.update_settings_box_styles(self.format_box)
+        if hasattr(self, 'format_text'):
+            self.format_box.show()
+            self.format_text.show()
+            self.format_options.show()
+        else:
+            # Auto-upload Title
+            self.format_text = Text(self.format_box, text="Auto-upload", grid=[
+                0, 0], size=20, font="Arial", color="white", bg="black")
+            self.format_text.text_color = "white"
+            # Auto-upload ButtonGroup Options
+            self.format_option = config["auto_upload"]
+            self.format_options = ButtonGroup(self.format_box, options=["ON", "OFF"], grid=[
+                1, 9], selected=self.format_option, horizontal=True, command=self.format_settings)
+            self.format_options.text_size = 16
+            self.format_options.text_color = "white"
+            self.format_text.value = f"Auto-upload: {self.format_options.value}"
+            self.format_text.text_color = "white"
     
+    def upload_to_google_drive(self):
+        if self.wifi_status:
+            print("(upload_to_google_drive) Uploading GIF to Google Drive")
+            try:
+                response = urllib.request.urlopen('http://www.google.com')
+                print("(sync_rclone)Internet Connection Found")
+                # Upload the GIF using rclone
+                subprocess.run(["rclone", "copy", self.gif_path, self.drive_location], check=True)
+                print("(upload_to_google_drive) GIF uploaded successfully")
+            except Exception as e:
+                print(f"(upload_to_google_drive) Error uploading GIF: {str(e)}")
+        else:
+            print("(upload_to_google_drive) Wi-Fi not connected. Skipping upload.")
     
     def process_picture(self):
         # check to see if self.pic_path exists. If not, return
@@ -2487,6 +2599,14 @@ class PIMSLO(threading.Thread):
             self.interrupt = False
             self.return_to_main_window()
             return
+        
+        # Check if auto-upload is enabled
+        if config["auto_upload"]:
+            # Create a new thread for uploading the GIF
+            upload_thread = threading.Thread(target=self.upload_to_google_drive)
+            upload_thread.start()
+            # Wait for the upload thread to complete
+            upload_thread.join()
 
         # cleanup old files and setup new directories
         print("(process_picture)Cleanup and return to main menu")
