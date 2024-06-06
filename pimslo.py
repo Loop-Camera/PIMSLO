@@ -2575,10 +2575,14 @@ class PIMSLO(threading.Thread):
 
                 start_time = time.time()
 
-                while time.time() - start_time < 4:
-                    # self.preview_area.show()
-                    # sleep for a short time to prevent high CPU usage
-                    time.sleep(0.15)
+                if config["auto_upload"] == "OFF" or self.wifi_status is False:
+                    print("(process_picture) Auto Upload is OFF, showing the GIF")
+                    while time.time() - start_time < 4:
+                        # self.preview_area.show()
+                        # sleep for a short time to prevent high CPU usage
+                        time.sleep(0.15)
+                else:
+                    print("(process_picture) Auto Upload is ON")
 
                 break  # Exit the loop if the task is successful
 
@@ -2601,7 +2605,7 @@ class PIMSLO(threading.Thread):
             return
         
         # Check if auto-upload is enabled
-        if config["auto_upload"]:
+        if config["auto_upload"] == "ON":
             # Create a new thread for uploading the GIF
             upload_thread = threading.Thread(target=self.upload_to_google_drive)
             upload_thread.start()
