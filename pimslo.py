@@ -256,7 +256,8 @@ class PIMSLO(threading.Thread):
         self.led_off()
         
         # cleanup old files
-        self.cleanup()
+        if(config["raws"] == False):
+            self.cleanup()
         
         self.app = App(title="PIMSLO", bg="black", width=1280, height=960)
         # Make application fullscreen and remove the cursor
@@ -1409,7 +1410,8 @@ class PIMSLO(threading.Thread):
                             self.video_button.bg = "white"
                 time.sleep(1.25)
         except KeyboardInterrupt:
-            GPIO.cleanup()
+            if(config["raws"] == False):
+                GPIO.cleanup()
             
     def usb_settings(self):
         self.format_options.value = self.format_option
@@ -2150,7 +2152,8 @@ class PIMSLO(threading.Thread):
         step_text.value = "Cleaning up..."
         self.processing_window.update()
         self.processing_window.show()
-        self.cleanup()
+        if(config["raws"] == False):
+            self.cleanup()
         time.sleep(1)
         self.led_off()
         self.processing_window.destroy()
@@ -2179,8 +2182,7 @@ class PIMSLO(threading.Thread):
                         self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
                         self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
                         self.originals_folder = "/home/pi/Pictures/originals"
-                        self.originals_dir = f"{self.originals_folder}/{self.current_date}"
-                        self.originals_dir = folder_path
+                        self.originals_dir = f"{self.originals_folder}/{self.filename}"
                         os.makedirs(self.originals_dir, exist_ok=True)
                         os.makedirs(self.pic_dir, exist_ok=True)
                         os.makedirs(self.video_raw_dir, exist_ok=True)
@@ -2228,37 +2230,56 @@ class PIMSLO(threading.Thread):
         step_text.text_color = "white"
         self.green_led_on(0.1)
         
-        # copy the original picture to the self.originals_dir
-        self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
-        self.clear_btn_1.bg = "white"
-        print("(crop_picture) Copied original picture to originals directory")
-        self.preview_picture = Picture(
-            self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
-        print("(process_picture) Cropping Picture And Extracting Frames")
-        # Crop the picture
-        self.crop_picture(self.pic_path)
-        
-        self.clear_btn_2.bg = "white"
-        self.clear_btn_3.bg = "white"
-        
-        
-        # self.green_led_on(0.3) 
-        print("(process_picture) Creating GIF")
-        self.create_gif()
-        self.clear_btn_5.bg = "white"
-        self.green_led_on(0.8)
-        # show the newly created GIF on the screen
-        self.preview_picture.image = self.gif_path
-        
-        start_time = time.time()
+        while True:
+            try:
+                # copy the original picture to the self.originals_dir
+                self.original_pic_path = shutil.copy2(
+                    self.pic_path, self.originals_dir)
+                self.clear_btn_1.bg = "white"
+                print("(crop_picture) Copied original picture to originals directory")
+                self.preview_picture = Picture(
+                    self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
+                print("(process_picture) Cropping Picture And Extracting Frames")
+                # Crop the picture
+                self.crop_picture(self.pic_path)
 
-        while time.time() - start_time < 4:
-            # self.preview_area.show()
-            time.sleep(0.15)  # sleep for a short time to prevent high CPU usage
-        
+                self.clear_btn_2.bg = "white"
+                self.clear_btn_3.bg = "white"
+
+                print("(process_picture) Creating GIF")
+                self.create_gif()
+
+                # Check if the GIF file was created and is not empty
+                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
+                    raise Exception("GIF file was not created or is empty")
+
+                self.clear_btn_5.bg = "white"
+                self.green_led_on(0.8)
+                # show the newly created GIF on the screen
+                self.preview_picture.image = self.gif_path
+
+                start_time = time.time()
+
+                while time.time() - start_time < 4:
+                    # self.preview_area.show()
+                    # sleep for a short time to prevent high CPU usage
+                    time.sleep(0.15)
+
+                break  # Exit the loop if the task is successful
+
+            except Exception as e:
+                print(f"(process_picture) Error: {str(e)}")
+                error_window = Window(self.app, title="Error",
+                                    height=200, width=400)
+                error_text = Text(error_window, text=f"Error processing picture: {str(e)}\nRetrying...", size=14)
+                error_window.show()
+                time.sleep(3)
+                error_window.destroy()
+
         # cleanup old files and setup new directories
         print("(process_picture)Cleanup and return to main menu")
-        self.cleanup()
+        if (config["raws"] == False):
+            self.cleanup()
         self.led_off()
         step_text.hide()
         self.preview_picture.hide()
@@ -2418,16 +2439,33 @@ class PIMSLO(threading.Thread):
             f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
         ]
 
-        for index, command in enumerate(crop_commands, start=1):
-            subprocess.run(command, shell=True, check=True)
-            time.sleep(0.1)  # Wait a bit for the command to fully execute
+        while True:
+            try:
+                for index, command in enumerate(crop_commands, start=1):
+                    subprocess.run(command, shell=True, check=True)
+                    time.sleep(0.1)  # Wait a bit for the command to fully execute
 
-            # Dynamic crop for each cropped section
-            cropped_pic_path = os.path.join(self.pic_dir, f"{str(index).zfill(4)}.png")
-            self.crop_and_save_image(cropped_pic_path, index)
+                    # Dynamic crop for each cropped section
+                    cropped_pic_path = os.path.join(self.pic_dir, f"{str(index).zfill(4)}.png")
 
-        # remove the original picture
-        os.remove(pic_path)
+                    # Check if the cropped image file exists and is not empty
+                    if not os.path.exists(cropped_pic_path) or os.path.getsize(cropped_pic_path) == 0:
+                        raise Exception(f"Cropped image {cropped_pic_path} was not created or is empty")
+
+                    self.crop_and_save_image(cropped_pic_path, index)
+
+                # remove the original picture
+                if config["raws"] == False:
+                    os.remove(pic_path)
+                break  # Exit the loop if all cropped images are created successfully
+
+            except Exception as e:
+                print(f"(crop_picture) Error: {str(e)}")
+                error_window = Window(self.app, title="Error", height=200, width=400)
+                error_text = Text(error_window, text=f"Error cropping picture: {str(e)}\nRetrying...", size=14)
+                error_window.show()
+                time.sleep(3)
+                error_window.destroy()
     
     def crop_and_save_image(self, image_path, image_index, total_images=4):
         parralax_strength_mapping = {
@@ -2455,28 +2493,43 @@ class PIMSLO(threading.Thread):
         cropped_image.save(output_path)
 
     def create_gif(self):
-        # create a file with the following text inside it
-        with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
-            for i in range(1, 5):
-                f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
-            for i in range(3, 0, -1):
-                f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+        while True:
+            try:
+                # create a file with the following text inside it
+                with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
+                    for i in range(1, 5):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+                    for i in range(3, 0, -1):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
 
-        # Create a gif from the pictures
-        self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
+                # Create a gif from the pictures
+                self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
 
-        gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
-        print("(create_gif)", gif_command)
-        subprocess.run(gif_command, shell=True, check=True)
-        time.sleep(0.1)
-        self.clear_btn_4.bg = "white"
-        
-        self.usb_path = check_usb_drives()
-        if(self.usb_path):
-            # Copy the gif to the USB drive/PIMSLO
-            os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
-            shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
-            print("(create_gif): Copied GIF to USB drive")
+                gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
+                print("(create_gif)", gif_command)
+                subprocess.run(gif_command, shell=True, check=True)
+                time.sleep(0.1)
+                self.clear_btn_4.bg = "white"
+
+                # Check if the GIF file was created and is not empty
+                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
+                    raise Exception("GIF file was not created or is empty")
+
+                self.usb_path = check_usb_drives()
+                if(self.usb_path):
+                    # Copy the gif to the USB drive/PIMSLO
+                    os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+                    shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
+                    print("(create_gif): Copied GIF to USB drive")
+                break  # Exit the loop if the task is successful
+
+            except Exception as e:
+                print(f"(create_gif) Error: {str(e)}")
+                error_window = Window(self.app, title="Error", height=200, width=400)
+                error_text = Text(error_window, text=f"Error creating GIF: {str(e)}\nRetrying...", size=14)
+                error_window.show()
+                time.sleep(3)
+                error_window.destroy()
         
 
 if __name__ == '__main__':
