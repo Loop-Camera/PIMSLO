@@ -23,4 +23,4 @@ ls /sys/class/udc > UDC
 
 # Assign IP address to the new USB network interface
 ip link set usb0 up
-ip addr add 10.0.0.1/24 dev usb0
+ip addr add 10.0.0.2/24 dev usb0
