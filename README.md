@@ -60,3 +60,5 @@ python manual-gif.py -g my_output.gif -m my_output.mp4
 - Continious Picture Mode
   - Take Multiple Pictures with "Flash White" Screen In Between Pictures
   - When Rotary Encoder is Pressed in, Process All the Photos Taken
+
+you should be able to reach the device at 10.0.1.2 on Windows or 10.0.0.2 on Linux/OSX
