@@ -1,6 +1,9 @@
-sudo apt update
-sudo apt install kmod
 echo "dwc2" | sudo tee -a /etc/modules
 echo "libcomposite" | sudo tee -a /etc/modules
 echo "dtoverlay=dwc2,dr_mode=peripheral" | sudo tee -a /boot/config.txt
-echo "modules-load=dwc2,g_ether" | sudo tee -a /boot/cmdline.txt
+echo "modules-load=dwc2" | sudo tee -a /boot/cmdline.txt
+sudo cp ethernet_gadget.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable ethernet_gadget.service
+sudo systemctl start ethernet_gadget.service
+sudo systemctl status ethernet_gadget.service
