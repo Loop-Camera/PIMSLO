@@ -236,7 +236,7 @@ class PIMSLO(threading.Thread):
         self.filename = None
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
-        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
+        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO/INTERACTIVE_SHOW"
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
@@ -364,22 +364,22 @@ class PIMSLO(threading.Thread):
         self.photo = GPIO.input(17)
         
         if(not self.photo):
-            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                           1, 1], width=10, height=2)
-            self.photo_button.text_color = "black"
-            self.photo_button.bg = "white"
-            self.video_button = PushButton(self.top_menu, text="Video", grid=[
-                                           2, 1], width=10, height=2)
-            self.video_button.text_color = "white"
-            self.video_button.bg = "black"
-        else:
-            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
+            self.photo_button = PushButton(self.top_menu, text="", grid=[
                                            1, 1], width=10, height=2)
             self.photo_button.text_color = "white"
-            self.photo_button.bg = "black"
-            self.video_button = PushButton(self.top_menu, text="Video", grid=[
+            self.photo_button.bg = "white"
+            self.video_button = PushButton(self.top_menu, text="", grid=[
                                            2, 1], width=10, height=2)
-            self.video_button.text_color = "black"
+            self.video_button.text_color = "white"
+            self.video_button.bg = "white"
+        else:
+            self.photo_button = PushButton(self.top_menu, text="", grid=[
+                                           1, 1], width=10, height=2)
+            self.photo_button.text_color = "white"
+            self.photo_button.bg = "white"
+            self.video_button = PushButton(self.top_menu, text="", grid=[
+                                           2, 1], width=10, height=2)
+            self.video_button.text_color = "white"
             self.video_button.bg = "white"
             
         self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
@@ -411,9 +411,9 @@ class PIMSLO(threading.Thread):
         self.button_2.text_color = "white"
         self.button_3 = PushButton(self.side_buttons, text="Gallery", command=self.gallery_btn_function, grid=[1, 2], width=10, height=3)
         self.button_3.text_color = "white"
-        self.button_4 = PushButton(self.side_buttons, text="Sync", command=self.sync_btn_function, grid=[1, 3], width=10, height=2)
+        self.button_4 = PushButton(self.side_buttons, text="", grid=[1, 3], width=10, height=2)
         self.button_4.text_color = "white"
-        self.button_5 = PushButton(self.side_buttons, text="Image Config", command=self.image_config_btn_function, grid=[1, 4], width=10, height=2)
+        self.button_5 = PushButton(self.side_buttons, text="", grid=[1, 4], width=10, height=2)
         self.button_5.text_color = "white"
         self.button_6 = PushButton(self.side_buttons, text="Settings",
                                    command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
@@ -1247,14 +1247,14 @@ class PIMSLO(threading.Thread):
             self.about_btn = PushButton(self.side_buttons, text="About", grid=[
                 1, 1], width=10, height=2)
             self.about_btn.text_color = "white"
-            self.reset_btn = PushButton(self.side_buttons, text="Reset", grid=[
-                1, 2], width=10, height=2, command=self.reset_config)
+            self.reset_btn = PushButton(self.side_buttons, text="", grid=[
+                1, 2], width=10, height=2)
             self.reset_btn.text_color = "white"
             self.restart_btn = PushButton(self.side_buttons, text="Restart", grid=[
                 1, 3], width=10, height=2, command=self.restart_app)
             self.restart_btn.text_color = "white"
-            self.wifi_btn = PushButton(self.side_buttons, text="Wi-Fi", grid=[
-                                    1, 4], width=10, height=2, command=self.wifi_settings)
+            self.wifi_btn = PushButton(self.side_buttons, text="", grid=[
+                                    1, 4], width=10, height=2)
             self.wifi_btn.text_color = "white"
             self.close_settings_btn = PushButton(self.side_buttons, text=" X ", grid=[
                 1, 5], width=10, height=3, command=self.close_settings)
@@ -1273,7 +1273,7 @@ class PIMSLO(threading.Thread):
                 0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.about_text.text_color = "black"
             
-            self.reset_text = Text(self.box2, text="Reset The Config", grid=[
+            self.reset_text = Text(self.box2, text="", grid=[
                                  0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.reset_text.text_color = "black"
             
@@ -1281,7 +1281,7 @@ class PIMSLO(threading.Thread):
                                  0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.restart_text.text_color = "black"
             
-            self.wifi_text = Text(self.box4, text="Click for Wifi Settings", grid=[
+            self.wifi_text = Text(self.box4, text="", grid=[
                                  0, 0], size=13, align="right", font="Arial", color="black", bg="white", width=40, height=2)
             self.wifi_text.text_color = "black"
 
@@ -1404,22 +1404,22 @@ class PIMSLO(threading.Thread):
                     self.photo = GPIO.input(17)
                     if (previous_photo != self.photo):
                         if (not self.photo):
-                            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                1, 1], width=10, height=2)
-                            self.photo_button.text_color = "black"
-                            self.photo_button.bg = "white"
-                            self.video_button = PushButton(self.top_menu, text="Video", grid=[
-                                2, 1], width=10, height=2)
-                            self.video_button.text_color = "white"
-                            self.video_button.bg = "black"
-                        else:
-                            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
+                            self.photo_button = PushButton(self.top_menu, text="", grid=[
                                 1, 1], width=10, height=2)
                             self.photo_button.text_color = "white"
-                            self.photo_button.bg = "black"
-                            self.video_button = PushButton(self.top_menu, text="Video", grid=[
+                            self.photo_button.bg = "white"
+                            self.video_button = PushButton(self.top_menu, text="", grid=[
                                 2, 1], width=10, height=2)
-                            self.video_button.text_color = "black"
+                            self.video_button.text_color = "white"
+                            self.video_button.bg = "white"
+                        else:
+                            self.photo_button = PushButton(self.top_menu, text="", grid=[
+                                1, 1], width=10, height=2)
+                            self.photo_button.text_color = "white"
+                            self.photo_button.bg = "white"
+                            self.video_button = PushButton(self.top_menu, text="", grid=[
+                                2, 1], width=10, height=2)
+                            self.video_button.text_color = "white"
                             self.video_button.bg = "white"
                 time.sleep(1.25)
         except KeyboardInterrupt:
