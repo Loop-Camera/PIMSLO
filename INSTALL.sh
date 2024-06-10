@@ -20,7 +20,7 @@ curl http://cdn.pisugar.com/release/pisugar-power-manager.sh | sudo bash
 
 # Install Rclone
 echo "[DEBUG]:Install Rclone:"
-mkdir -p /home/pi/drive/Garage_Videos
+mkdir -p /home/pi/drive/PIMSLO
 curl https://rclone.org/install.sh | sudo bash
 
 # Configure Rclone (which could be done via the web-interface?)

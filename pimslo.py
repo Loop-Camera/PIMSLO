@@ -236,7 +236,7 @@ class PIMSLO(threading.Thread):
         self.filename = None
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
-        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
+        self.drive_location = "/home/pi/drive/PIMSLO"
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
@@ -1392,6 +1392,7 @@ class PIMSLO(threading.Thread):
                 print("Internet Not Connected")
                 self.internet_status = False
             time.sleep(45)
+            os.popen("DISPLAY=:0 xset dpms force on").read().split()
         
     def gpio_switch(self):
         try:
