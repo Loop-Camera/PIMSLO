@@ -17,6 +17,7 @@ PIMSLO is a stereoscopic camera device that uses 4 camera lenses to create capti
 
 ## Hardware
 
+![CIRCUIT](assets/hardware.png) 
 - Raspberry Pi 4B (2GB minimum)
 - Arducam Quad Camera Module (16MP)
 - Arducam Flex Cable Kit (x2)
