@@ -1531,13 +1531,13 @@ class PIMSLO(threading.Thread):
                         skip_button = PushButton(
                             error_window, text="SKIP", command=lambda: setattr(self, 'skip_file', True))
                         error_window.show()
-                        time.sleep(3)
+                        time.sleep(1.5)
                         error_window.destroy()
 
                 if quit_format_exports or (retry_count >= max_retries and not skip_file):
                     print(
-                        "(format_exports) Quitting or maximum retries reached. Returning to Sync menu.")
-                    break
+                        "(format_exports) Maximum retries reached for " + input_path, " Moving onto the next file")
+                    continue
 
         self.clear_btn_3.bg = "white"
 
@@ -1585,13 +1585,13 @@ class PIMSLO(threading.Thread):
                             quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_format_exports', True))
                             skip_button = PushButton(error_window, text="SKIP", command=lambda: setattr(self, 'skip_file', True))
                             error_window.show()
-                            time.sleep(3)
+                            time.sleep(1.5)
                             error_window.destroy()
 
                     if quit_format_exports or (retry_count >= max_retries and not skip_file):
                         print(
-                            "(format_exports) Quitting or maximum retries reached. Returning to Sync menu.")
-                        break
+                            "(format_exports) Maximum retries reached for " + input_path, " Moving onto the next file")
+                        continue
 
         # Update the file count and detail text
         gif_count = len(glob.glob(os.path.join(self.video_final_dir, "**", "*.gif"), recursive=True))
@@ -2541,18 +2541,19 @@ class PIMSLO(threading.Thread):
             5, 1], width=12, height=2)
         self.reset_clearbtn()
         step_text = Text(self.preview_area, color="white",
-                        text="GIF:", size=18, grid=[1, 1])
+                         text="GIF:", size=18, grid=[1, 1])
         step_text.text_color = "white"
         self.green_led_on(0.1)
 
         retry_count = 0
-        max_retries = 3
+        max_retries = 2
         quit_retrying = False
 
         while retry_count < max_retries and not quit_retrying:
             try:
                 # copy the original picture to the self.originals_dir
-                self.original_pic_path = shutil.copy2(self.pic_path, self.originals_dir)
+                self.original_pic_path = shutil.copy2(
+                    self.pic_path, self.originals_dir)
                 self.clear_btn_1.bg = "white"
                 print("(crop_picture) Copied original picture to originals directory")
                 self.preview_picture = Picture(
@@ -2599,7 +2600,7 @@ class PIMSLO(threading.Thread):
                 retry_count += 1
                 print(f"(process_picture) Error: {str(e)}")
                 error_window = Window(self.app, title="Error",
-                                    height=200, width=400)
+                                      height=200, width=400)
                 error_text = Text(error_window, text=f"Error processing picture: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
                 quit_button = PushButton(
                     error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
@@ -2612,11 +2613,12 @@ class PIMSLO(threading.Thread):
             self.interrupt = False
             self.return_to_main_window()
             return
-        
+
         # Check if auto-upload is enabled
         if config["auto_upload"] == "ON" and self.internet_status is True:
             # Create a new thread for uploading the GIF
-            upload_thread = threading.Thread(target=self.upload_to_google_drive)
+            upload_thread = threading.Thread(
+                target=self.upload_to_google_drive)
             upload_thread.start()
             # Wait for the upload thread to complete
             upload_thread.join()
