@@ -178,6 +178,7 @@ class PIMSLO(threading.Thread):
     def __init__(self):
         super().__init__()
         time.sleep(4)
+        os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
         self.debug = True
         # Check to see if there is a config file, if not, use the defaults
         if path.exists(PIMSLO_CONFIG_FILE):
@@ -1392,7 +1393,6 @@ class PIMSLO(threading.Thread):
                 print("Internet Not Connected")
                 self.internet_status = False
             time.sleep(45)
-            os.popen("DISPLAY=:0 xset dpms force on").read().split()
         
     def gpio_switch(self):
         try:
@@ -1619,7 +1619,7 @@ class PIMSLO(threading.Thread):
         usb_text_backup = self.usb_text.value
         rclone_text_backup = self.rclone_text.value
         format_text_backup = self.format_text.value
-                
+
         self.detail_text.value = ""
         self.usb_text.value = ""
         self.rclone_text.value = ""
@@ -1630,7 +1630,7 @@ class PIMSLO(threading.Thread):
         time.sleep(1)
         self.clear_btn_1.bg = "white"
         self.usb_path = check_usb_drives()
-        if(self.usb_path):
+        if (self.usb_path):
             self.detail_text.value = "USB Drive Found"
             self.app.update()
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
@@ -1638,8 +1638,12 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = "Syncing..."
             self.app.update()
             time.sleep(1)
+            # Modified to only sync gif and mp4 files
             sync_usb_func = Popen(['rsync', '-avzP', '--update', '--append',
-                                    self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                                '--include=*.gif', '--include=*.mp4', '--exclude=*',
+                                self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
             # Process output in real-time
             for line in iter(sync_usb_func.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
@@ -1649,7 +1653,6 @@ class PIMSLO(threading.Thread):
                     current_count += 1
                     current_file = match_current_file.group().replace("final/", "")
                     print(f"Processing:{current_file}")
-                    # remove "final/" from the current_file text
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
@@ -1665,7 +1668,7 @@ class PIMSLO(threading.Thread):
                 self.app.update()
             sync_usb_func.wait()
             time.sleep(1)
-            
+
             self.clear_btn_4.bg = "white"
             self.clear_btn_5.bg = "white"
             self.usb_text.value = "Success!"
@@ -1688,7 +1691,7 @@ class PIMSLO(threading.Thread):
         time.sleep(0.25)
         return
 
-        
+
     def sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
         current_count = 0
@@ -1738,7 +1741,7 @@ class PIMSLO(threading.Thread):
             return
 
         time.sleep(1)
-        
+
         self.detail_text.value = "Uploading, please wait..."
         self.app.update()
 
@@ -1746,36 +1749,41 @@ class PIMSLO(threading.Thread):
         if path.ismount(self.drive_location):
             date_str = datetime.datetime.now().strftime('%Y%m%d')
             # Check if the directory exists
-            if not path.exists( str(self.drive_location) + date_str):
+            if not path.exists(str(self.drive_location) + date_str):
                 # If it doesn't exist, create it using POpen
                 Popen(['mkdir', str(self.drive_location) + date_str])
+
+            # Modified to only sync gif and mp4 files
             upload_recording_command = ['rsync', '-avzP', '--update', '--append',
-                                      self.video_final_dir,  str(self.drive_location) + "/"]
+                                        '--include=*.gif', '--include=*.mp4', '--exclude=*',
+                                        self.video_final_dir,  str(self.drive_location) + "/"]
+
             print("Upload Image(s) Command: " + ' '.join(upload_recording_command))
             self.clear_btn_2.bg = "white"
             self.clear_btn_3.bg = "white"
             self.app.update()
-            
-            upload_recording_func = Popen(upload_recording_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-            
+
+            upload_recording_func = Popen(
+                upload_recording_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
             # Process output in real-time
             for line in iter(upload_recording_func.stdout.readline, ""):
                 print(line, end='')  # Optionally print rsync output to console
 
-                match_current_file = re.search(r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
+                match_current_file = re.search(
+                    r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
 
                 if match_current_file:
                     current_count += 1
                     current_file = match_current_file.group().replace("final/", "")
                     print(f"Processing:{current_file}")
-                    # remove "final/" from the current_file text
                     self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
                     self.clear_btn_4.bg = "white"
                     self.app.update()
                     time.sleep(0.5)
                 self.clear_btn_4.bg = "black"
                 self.app.update()
-                    
+
             # Handle errors
             error_message = upload_recording_func.stderr.read()
             if error_message:
@@ -1788,7 +1796,7 @@ class PIMSLO(threading.Thread):
         else:
             print("No Drive Mounted, Please Mount Drive")
             self.error_clearbtn()
-            self.rclone_text.value ="ERROR:No Drive Mounted"
+            self.rclone_text.value = "ERROR:No Drive Mounted"
             self.app.update()
             time.sleep(1)
             self.rclone_text.value = "Fix via config server and try again"
