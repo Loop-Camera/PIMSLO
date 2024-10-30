@@ -178,6 +178,7 @@ class PIMSLO(threading.Thread):
     def __init__(self):
         super().__init__()
         time.sleep(4)
+        os.popen("DISPLAY=:0 xset dpms force on").read()
         os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
         self.debug = True
         # Check to see if there is a config file, if not, use the defaults
@@ -2320,6 +2321,7 @@ class PIMSLO(threading.Thread):
         
         # Update the image displayed by the button
         if(self.button_1.image != image_path):
+            subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
             self.button_1.image = image_path
             self.count = 0
         
@@ -2524,6 +2526,7 @@ class PIMSLO(threading.Thread):
             print("(upload_to_google_drive) Wi-Fi not connected. Skipping upload.")
     
     def process_picture(self):
+        subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
         # check to see if self.pic_path exists. If not, return
         if not self.pic_path or not os.path.exists(self.pic_path):
             return
@@ -2601,6 +2604,10 @@ class PIMSLO(threading.Thread):
                         time.sleep(0.15)
                 else:
                     print("(process_picture) Auto Upload is ON and we have internet")
+                    while time.time() - start_time < 2:
+                        # self.preview_area.show()
+                        # sleep for a short time to prevent high CPU usage
+                        time.sleep(0.15)
 
                 break  # Exit the loop if the task is successful
 
@@ -2708,9 +2715,9 @@ class PIMSLO(threading.Thread):
                 error_text = Text(error_window, text=f"Error creating GIF: {(e)}\nRetrying {retry_count}/{max_retries}", size=14)
                 quit_button = PushButton(
                     error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
-            error_window.show()
-            time.sleep(3)
-            error_window.destroy()
+                error_window.show()
+                time.sleep(3)
+                error_window.destroy()
 
         return quit_retrying
 
