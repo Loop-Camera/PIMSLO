@@ -2669,22 +2669,16 @@ class PIMSLO(threading.Thread):
         """Skip MP4 creation and upload"""
         print("(skip_mp4_upload) User skipped MP4 upload")
         self.waiting_for_mp4_decision = False
-        if hasattr(self, 'button_box'):
-            self.button_box.destroy()
-        if hasattr(self, 'mp4_upload_button'):
-            self.mp4_upload_button.destroy()
-        if hasattr(self, 'skip_button'):
-            self.skip_button.destroy()
-        if hasattr(self, 'info_text'):
-            self.info_text.destroy()
+        # Don't destroy here - let the main cleanup handle it
     
     def mp4_upload_process(self):
         """Create MP4 and upload both GIF and MP4 to Google Drive, then show QR code"""
         print("(mp4_upload_process) Starting MP4 creation and upload process")
         
-        # Hide the button box
+        # Hide the button box and prevent further clicks
         if hasattr(self, 'button_box'):
             self.button_box.hide()
+        self.waiting_for_mp4_decision = False
         
         # Show loading text
         self.loading_text = Text(self.preview_area, 
@@ -2720,9 +2714,8 @@ class PIMSLO(threading.Thread):
             self.loading_text.value = "📤 Uploading to Google Drive..."
             self.app.update()
             
-            # Create folder name with photo number
-            photo_num = config.get("photo_number", 1) - 1  # -1 because it was already incremented
-            folder_name = f"PIMSLO{photo_num:06d}"
+            # Use the same filename as the GIF/MP4
+            folder_name = self.filename
             drive_folder = f"{self.drive_location}/{folder_name}"
             
             # Upload both GIF and MP4 to the folder
@@ -2875,15 +2868,13 @@ class PIMSLO(threading.Thread):
             self.preview_picture.show()
         
         # Clean up MP4 upload elements
-        if hasattr(self, 'button_box'):
-            self.button_box.destroy()
-        if hasattr(self, 'mp4_upload_button'):
-            self.mp4_upload_button.destroy()
-        if hasattr(self, 'skip_button'):
-            self.skip_button.destroy()
-        if hasattr(self, 'info_text'):
-            self.info_text.destroy()
-        
+        try:
+            if hasattr(self, 'button_box') and self.button_box:
+                self.button_box.destroy()
+                self.button_box = None
+        except Exception as e:
+            print(f"(close_qr_display) Error destroying button_box: {e}")
+            
         self.waiting_for_mp4_decision = False
     
     def process_picture(self):
@@ -2957,35 +2948,35 @@ class PIMSLO(threading.Thread):
 
                 # Add MP4 + Upload button if WiFi is available
                 if self.internet_status is True and self.wifi_status is True:
-                    # Create a box to hold the buttons centered
-                    self.button_box = Box(self.preview_area, layout="grid", grid=[2, 2])
+                    # Create a box to hold the buttons to the left of the GIF
+                    self.button_box = Box(self.preview_area, layout="grid", grid=[1, 1])
                     
                     # Add informative text
                     self.info_text = Text(self.button_box, 
-                                         text="Share with conference attendees?", 
+                                         text="Share with\nconference\nattendees?", 
                                          color="white", 
-                                         size=14, 
-                                         grid=[0, 0, 2, 1])
+                                         size=12, 
+                                         grid=[0, 0])
                     
                     self.mp4_upload_button = PushButton(
                         self.button_box, 
-                        text="📤 MP4 + Upload", 
+                        text="📤 MP4\n+ Upload", 
                         command=self.mp4_upload_process,
                         grid=[0, 1],
-                        width=15,
-                        height=2
+                        width=12,
+                        height=3
                     )
                     self.mp4_upload_button.text_color = "white"
                     self.mp4_upload_button.bg = "#00b4aa"
-                    self.mp4_upload_button.text_size = 12
+                    self.mp4_upload_button.text_size = 14
                     
                     # Add Skip button to continue without MP4 upload
                     self.skip_button = PushButton(
                         self.button_box,
                         text="Skip →",
                         command=self.skip_mp4_upload,
-                        grid=[1, 1],
-                        width=10,
+                        grid=[0, 2],
+                        width=12,
                         height=2
                     )
                     self.skip_button.text_color = "black"
@@ -3025,16 +3016,33 @@ class PIMSLO(threading.Thread):
             return
 
         # Clean up any MP4 upload UI elements that might still exist
-        if hasattr(self, 'button_box'):
-            self.button_box.destroy()
+        try:
+            if hasattr(self, 'button_box') and self.button_box:
+                self.button_box.destroy()
+                self.button_box = None
+        except Exception as e:
+            print(f"(process_picture) Error destroying button_box: {e}")
+            
         if hasattr(self, 'mp4_upload_button'):
-            self.mp4_upload_button.destroy()
+            try:
+                self.mp4_upload_button.destroy()
+            except:
+                pass
         if hasattr(self, 'skip_button'):
-            self.skip_button.destroy()
+            try:
+                self.skip_button.destroy()
+            except:
+                pass
         if hasattr(self, 'info_text'):
-            self.info_text.destroy()
+            try:
+                self.info_text.destroy()
+            except:
+                pass
         if hasattr(self, 'loading_text'):
-            self.loading_text.destroy()
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
 
         # Check if auto-upload is enabled (original GIF upload behavior)
         if config["auto_upload"] == "ON" and self.internet_status is True and not hasattr(self, 'mp4_was_uploaded'):
