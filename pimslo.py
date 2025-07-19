@@ -29,6 +29,7 @@ import RPi.GPIO as GPIO
 import json
 import random
 from PIL import Image
+import qrcode
 
 global BATTERY
 interrupt_lock = threading.Lock()
@@ -2664,6 +2665,227 @@ class PIMSLO(threading.Thread):
         else:
             print("(upload_to_google_drive) Wi-Fi not connected. Skipping upload.")
     
+    def skip_mp4_upload(self):
+        """Skip MP4 creation and upload"""
+        print("(skip_mp4_upload) User skipped MP4 upload")
+        self.waiting_for_mp4_decision = False
+        if hasattr(self, 'button_box'):
+            self.button_box.destroy()
+        if hasattr(self, 'mp4_upload_button'):
+            self.mp4_upload_button.destroy()
+        if hasattr(self, 'skip_button'):
+            self.skip_button.destroy()
+        if hasattr(self, 'info_text'):
+            self.info_text.destroy()
+    
+    def mp4_upload_process(self):
+        """Create MP4 and upload both GIF and MP4 to Google Drive, then show QR code"""
+        print("(mp4_upload_process) Starting MP4 creation and upload process")
+        
+        # Hide the button box
+        if hasattr(self, 'button_box'):
+            self.button_box.hide()
+        
+        # Show loading text
+        self.loading_text = Text(self.preview_area, 
+                                text="Creating MP4...", 
+                                color="white", 
+                                size=18, 
+                                grid=[2, 2])
+        self.app.update()
+        
+        try:
+            # Create MP4 using the same pattern as GIF
+            self.mp4_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4")
+            
+            # Use the same input.txt file that was created for the GIF
+            input_txt_path = os.path.join(self.pic_dir, "input.txt")
+            
+            mp4_command = [
+                "ffmpeg", "-y",
+                "-r", str(config["gif_framerate"]),
+                "-f", "concat",
+                "-safe", "0",
+                "-i", input_txt_path,
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-vf", f"fps={config['gif_framerate']},scale={config['resolution'][0]}:-1",
+                self.mp4_path
+            ]
+            
+            subprocess.run(mp4_command, check=True, capture_output=True, text=True)
+            print(f"(mp4_upload_process) MP4 created: {self.mp4_path}")
+            
+            # Update loading text
+            self.loading_text.value = "📤 Uploading to Google Drive..."
+            self.app.update()
+            
+            # Create folder name with photo number
+            photo_num = config.get("photo_number", 1) - 1  # -1 because it was already incremented
+            folder_name = f"PIMSLO{photo_num:06d}"
+            drive_folder = f"{self.drive_location}/{folder_name}"
+            
+            # Upload both GIF and MP4 to the folder
+            subprocess.run(["rclone", "mkdir", drive_folder], check=True)
+            subprocess.run(["rclone", "copy", self.gif_path, drive_folder], check=True)
+            subprocess.run(["rclone", "copy", self.mp4_path, drive_folder], check=True)
+            
+            print(f"(mp4_upload_process) Files uploaded to {folder_name}")
+            
+            # Set flag to indicate MP4 was uploaded (to skip auto GIF upload)
+            self.mp4_was_uploaded = True
+            
+            # Get the shareable link for the folder using rclone
+            folder_url = None
+            try:
+                # First, let's make the folder publicly accessible
+                # Use rclone backend command to set permissions
+                backend_cmd = subprocess.run(
+                    ["rclone", "backend", "set", "permissions", drive_folder, "role=reader", "type=anyone"],
+                    capture_output=True,
+                    text=True
+                )
+                print(f"(mp4_upload_process) Set public permissions: {backend_cmd.stdout}")
+                
+                # Now get the shareable link
+                link_result = subprocess.run(
+                    ["rclone", "link", drive_folder],
+                    capture_output=True,
+                    text=True,
+                    check=True
+                )
+                folder_url = link_result.stdout.strip()
+                
+                # If that doesn't work, try to get folder metadata
+                if not folder_url or "http" not in folder_url:
+                    # Get folder info including ID
+                    info_result = subprocess.run(
+                        ["rclone", "lsjson", "--no-modtime", "--no-mimetype", drive_folder],
+                        capture_output=True,
+                        text=True
+                    )
+                    
+                    if info_result.returncode == 0:
+                        # The folder exists, construct URL manually
+                        # Try to extract folder ID from the path or metadata
+                        about_result = subprocess.run(
+                            ["rclone", "about", f"{self.drive_location}:"],
+                            capture_output=True,
+                            text=True
+                        )
+                        
+                        # As a fallback, create a search URL that will find the folder
+                        folder_url = f"https://drive.google.com/drive/search?q={folder_name}"
+                        print(f"(mp4_upload_process) Using search URL as fallback")
+                        
+            except Exception as e:
+                print(f"(mp4_upload_process) Could not get shareable link: {e}")
+                
+            # If all else fails, use a search URL
+            if not folder_url:
+                folder_url = f"https://drive.google.com/drive/search?q={folder_name}"
+            
+            # Generate QR code
+            self.show_qr_code(folder_url, folder_name)
+            
+        except Exception as e:
+            print(f"(mp4_upload_process) Error: {str(e)}")
+            self.loading_text.value = f"Error: {str(e)}"
+            self.app.update()
+            time.sleep(3)
+            self.waiting_for_mp4_decision = False
+            if hasattr(self, 'loading_text'):
+                self.loading_text.destroy()
+    
+    def show_qr_code(self, url, folder_name):
+        """Display QR code with the Google Drive folder link"""
+        print(f"(show_qr_code) Showing QR code for {folder_name}")
+        
+        # Hide loading text
+        if hasattr(self, 'loading_text'):
+            self.loading_text.destroy()
+        
+        # Hide the preview picture temporarily
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.hide()
+        
+        # Create QR code
+        qr = qrcode.QRCode(
+            version=1,
+            error_correction=qrcode.constants.ERROR_CORRECT_L,
+            box_size=10,
+            border=4,
+        )
+        qr.add_data(url)
+        qr.make(fit=True)
+        
+        # Create QR code image
+        qr_img = qr.make_image(fill_color="black", back_color="white")
+        qr_path = os.path.join(self.pic_dir, "qrcode.png")
+        qr_img.save(qr_path)
+        
+        # Display QR code
+        self.qr_picture = Picture(self.preview_area, 
+                                 image=qr_path, 
+                                 width=300, 
+                                 height=300, 
+                                 grid=[2, 1])
+        
+        # Add informative text
+        self.qr_info_text = Text(self.preview_area,
+                                text=f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4",
+                                color="white",
+                                size=14,
+                                grid=[2, 2])
+        
+        # Add escape button
+        self.qr_escape_button = PushButton(self.preview_area,
+                                          text="Done",
+                                          command=self.close_qr_display,
+                                          grid=[2, 3],
+                                          width=20,
+                                          height=2)
+        self.qr_escape_button.text_color = "white"
+        self.qr_escape_button.bg = "#00b4aa"
+        
+        self.app.update()
+        
+        # Wait for user to close QR display
+        self.showing_qr = True
+        while self.showing_qr:
+            time.sleep(0.1)
+            self.app.update()
+    
+    def close_qr_display(self):
+        """Close QR code display and return to normal flow"""
+        print("(close_qr_display) Closing QR code display")
+        
+        self.showing_qr = False
+        
+        # Clean up QR display elements
+        if hasattr(self, 'qr_picture'):
+            self.qr_picture.destroy()
+        if hasattr(self, 'qr_info_text'):
+            self.qr_info_text.destroy()
+        if hasattr(self, 'qr_escape_button'):
+            self.qr_escape_button.destroy()
+        
+        # Show preview picture again
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.show()
+        
+        # Clean up MP4 upload elements
+        if hasattr(self, 'button_box'):
+            self.button_box.destroy()
+        if hasattr(self, 'mp4_upload_button'):
+            self.mp4_upload_button.destroy()
+        if hasattr(self, 'skip_button'):
+            self.skip_button.destroy()
+        if hasattr(self, 'info_text'):
+            self.info_text.destroy()
+        
+        self.waiting_for_mp4_decision = False
+    
     def process_picture(self):
         subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
         # check to see if self.pic_path exists. If not, return
@@ -2733,19 +2955,53 @@ class PIMSLO(threading.Thread):
                 # show the newly created GIF on the screen
                 self.preview_picture.image = self.gif_path
 
-                start_time = time.time()
-
-                if self.internet_status is False:
-                    print("(process_picture) Auto Upload is OFF, showing the GIF")
-                    while time.time() - start_time < 4:
-                        # self.preview_area.show()
-                        # sleep for a short time to prevent high CPU usage
-                        time.sleep(0.15)
+                # Add MP4 + Upload button if WiFi is available
+                if self.internet_status is True and self.wifi_status is True:
+                    # Create a box to hold the buttons centered
+                    self.button_box = Box(self.preview_area, layout="grid", grid=[2, 2])
+                    
+                    # Add informative text
+                    self.info_text = Text(self.button_box, 
+                                         text="Share with conference attendees?", 
+                                         color="white", 
+                                         size=14, 
+                                         grid=[0, 0, 2, 1])
+                    
+                    self.mp4_upload_button = PushButton(
+                        self.button_box, 
+                        text="📤 MP4 + Upload", 
+                        command=self.mp4_upload_process,
+                        grid=[0, 1],
+                        width=15,
+                        height=2
+                    )
+                    self.mp4_upload_button.text_color = "white"
+                    self.mp4_upload_button.bg = "#00b4aa"
+                    self.mp4_upload_button.text_size = 12
+                    
+                    # Add Skip button to continue without MP4 upload
+                    self.skip_button = PushButton(
+                        self.button_box,
+                        text="Skip →",
+                        command=self.skip_mp4_upload,
+                        grid=[1, 1],
+                        width=10,
+                        height=2
+                    )
+                    self.skip_button.text_color = "black"
+                    self.skip_button.bg = "#f0f0f0"
+                    self.skip_button.text_size = 12
+                    
+                    # Wait for user interaction
+                    self.waiting_for_mp4_decision = True
+                    while self.waiting_for_mp4_decision:
+                        time.sleep(0.1)
+                        self.app.update()
                 else:
-                    print("(process_picture) Auto Upload is ON and we have internet")
-                    while time.time() - start_time < 2:
-                        # self.preview_area.show()
-                        # sleep for a short time to prevent high CPU usage
+                    # Original behavior for no WiFi
+                    start_time = time.time()
+                    print("(process_picture) No WiFi, showing the GIF for 4 seconds")
+                    while time.time() - start_time < 4:
                         time.sleep(0.15)
 
                 break  # Exit the loop if the task is successful
@@ -2768,8 +3024,20 @@ class PIMSLO(threading.Thread):
             self.return_to_main_window()
             return
 
-        # Check if auto-upload is enabled
-        if config["auto_upload"] == "ON" and self.internet_status is True:
+        # Clean up any MP4 upload UI elements that might still exist
+        if hasattr(self, 'button_box'):
+            self.button_box.destroy()
+        if hasattr(self, 'mp4_upload_button'):
+            self.mp4_upload_button.destroy()
+        if hasattr(self, 'skip_button'):
+            self.skip_button.destroy()
+        if hasattr(self, 'info_text'):
+            self.info_text.destroy()
+        if hasattr(self, 'loading_text'):
+            self.loading_text.destroy()
+
+        # Check if auto-upload is enabled (original GIF upload behavior)
+        if config["auto_upload"] == "ON" and self.internet_status is True and not hasattr(self, 'mp4_was_uploaded'):
             # Create a new thread for uploading the GIF
             upload_thread = threading.Thread(
                 target=self.upload_to_google_drive)
@@ -2785,6 +3053,10 @@ class PIMSLO(threading.Thread):
         step_text.hide()
         self.preview_picture.hide()
         self.return_to_main_window()
+        
+        # Reset the mp4_was_uploaded flag
+        if hasattr(self, 'mp4_was_uploaded'):
+            delattr(self, 'mp4_was_uploaded')
 
     def crop_and_save_image(self, image_path, image_index, total_images=4):
         parralax_strength_mapping = {

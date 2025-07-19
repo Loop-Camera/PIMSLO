@@ -8,3 +8,4 @@ Pillow
 guizero
 guizero[images]
 shutil
+qrcode[pil]
