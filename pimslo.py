@@ -2733,8 +2733,8 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'button_box'):
             self.button_box.hide()
         
-        # Create a container for loading elements
-        self.loading_container = Box(self.preview_area, grid=[2, 2])
+        # Create a container for loading elements (to the right of the GIF)
+        self.loading_container = Box(self.preview_area, grid=[3, 2])
         
         # Show loading text
         self.loading_text = Text(self.loading_container, 
@@ -2800,7 +2800,7 @@ class PIMSLO(threading.Thread):
                 return
                 
             # Update loading text safely
-            self.app.after(0, self._update_loading_text, "📤 Uploading to Google Drive...")
+            self.app.after(0, lambda: self._update_loading_text("📤 Uploading to Google Drive..."))
             
             # Use the same filename as the GIF/MP4
             folder_name = self.filename
@@ -2837,7 +2837,7 @@ class PIMSLO(threading.Thread):
                 return
                 
             # Update loading text for link generation
-            self.app.after(0, self._update_loading_text, "🔗 Generating shareable link...\n(this may take 10-20 seconds)")
+            self.app.after(0, lambda: self._update_loading_text("🔗 Generating shareable link...\n(this may take 10-20 seconds)"))
             
             # Get the shareable link for the folder using rclone
             folder_url = None
@@ -2901,10 +2901,10 @@ class PIMSLO(threading.Thread):
                 return
                 
             # Clean up loading UI
-            self.app.after(0, self._destroy_loading_elements)
+            self.app.after(0, lambda: self._destroy_loading_elements())
             
             # Generate QR code on main thread
-            self.app.after(0, self.show_qr_code, folder_url, folder_name)
+            self.app.after(0, lambda: self.show_qr_code(folder_url, folder_name))
             
             # Now we're done - let the main process continue
             self.waiting_for_mp4_decision = False
@@ -2914,10 +2914,10 @@ class PIMSLO(threading.Thread):
             # Update loading text with error message on main thread
             if not self.upload_cancelled:
                 error_msg = str(e)[:50] if len(str(e)) > 50 else str(e)
-                self.app.after(0, self._update_loading_text, f"❌ Error: {error_msg}")
+                self.app.after(0, lambda: self._update_loading_text(f"❌ Error: {error_msg}"))
                 
                 # Show error button on main thread
-                self.app.after(0, self._show_error_button)
+                self.app.after(0, lambda: self._show_error_button())
             
             self.waiting_for_mp4_decision = False
     
@@ -2949,9 +2949,9 @@ class PIMSLO(threading.Thread):
         """Clean up after cancelled upload"""
         print("(cleanup_upload) Cleaning up cancelled upload")
         # Destroy loading elements on main thread
-        self.app.after(0, self._destroy_loading_elements)
+        self.app.after(0, lambda: self._destroy_loading_elements())
         # Return to main menu
-        self.app.after(100, self.process_picture)
+        self.app.after(100, lambda: self.process_picture())
         
     def _destroy_loading_elements(self):
         """Destroy loading UI elements on main thread"""
@@ -3080,7 +3080,12 @@ class PIMSLO(threading.Thread):
     
     def close_error_display(self):
         """Close error display and clean up"""
-        if hasattr(self, 'loading_text'):
+        if hasattr(self, 'loading_container'):
+            try:
+                self.loading_container.destroy()
+            except:
+                pass
+        elif hasattr(self, 'loading_text'):
             try:
                 self.loading_text.destroy()
             except:
