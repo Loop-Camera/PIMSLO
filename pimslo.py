@@ -8,12 +8,8 @@ import shutil
 import glob
 import socket
 import re
-from rainbowio import colorwheel
-from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
-from adafruit_extended_bus import ExtendedI2C as I2C
 from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities, Slider, CheckBox, yesno
 from os import popen, path
-import socket
 import urllib.request
 import datetime
 from subprocess import Popen
@@ -21,19 +17,26 @@ import psutil
 import libcamera
 from picamera2 import Picamera2, Preview
 from picamera2.controls import Controls
-import board
-import busio
-import adafruit_ads1x15.ads1115 as ADS
-from adafruit_ads1x15.analog_in import AnalogIn
 import RPi.GPIO as GPIO
 import json
 import random
 from PIL import Image
 
-global BATTERY
-interrupt_lock = threading.Lock()
+# Import new modules
+from pimslo_config import (
+    PIMSLO_CONFIG_FILE, DEFAULT_CONFIG_FILE, PICTURES_DIR, VIDEOS_DIR,
+    ORIGINALS_DIR, DRIVE_DIR, FINAL_VIDEO_DIR, FINAL_PIC_DIR,
+    read_file, save_file, get_hostname, read_and_increment_photo_number,
+    load_config, save_config
+)
+from pimslo_hardware import (
+    PimsloHardware, interrupt_lock, convert_exposure, convert_brightness,
+    get_battery, kill_camera_processes
+)
+from pimslo_processing import PimsloProcessing, kill_ffmpeg_processes
+from pimslo_sync import PimsloSync, check_usb_drives, mount_usb, umount_usb
 
-PIMSLO_CONFIG_FILE = '/home/pi/.config/PIMSLO/pimslo.conf'
+global BATTERY
 
 # Your provided functions for reading and saving JSON
 def read_file(path):
@@ -97,32 +100,7 @@ def get_window_id(get_window_id_command):
     window_id, error = window_process.communicate()
     return window_id.strip()
 
-def is_usb_drive(partition):
-    try:
-        if 'usb' in partition.device or '/media/' in partition.mountpoint:
-            return True
-    except AttributeError:
-        pass
-    return False
-
-def is_drive_writeable(mountpoint):
-    test_file = os.path.join(mountpoint, "write_test.txt")
-    try:
-        with open(test_file, 'w') as f:
-            f.write('test')
-        os.remove(test_file)
-        return True
-    except:
-        return False
-
-def check_usb_drives():
-    partitions = psutil.disk_partitions()
-    for partition in partitions:
-        if is_usb_drive(partition):
-            if is_drive_writeable(partition.mountpoint):
-                return partition.mountpoint
-            else:
-                return
+# USB drive functions moved to pimslo_sync.py
 
 def get_charging():
     global CHARGING
@@ -135,44 +113,7 @@ def get_charging():
     else:
         CHARGING = False
 
-def convert_brightness(value):
-    if value < 0.2:
-        return -1.0
-    elif value > 3.1:
-        return 1.0
-    else:
-        # Scale the value to be between -1 and 1
-        scaled_value = (value / 3.1) * 2 - 1
-        # Round to 1 decimal place
-        rounded_value = round(scaled_value, 1)
-        # Adjust to the nearest even tenth
-        adjusted_value = round(rounded_value * 5) / 5
-        return adjusted_value
-
-def convert_exposure(value):
-    if value < 0.2:
-        return 0
-    elif value > 3.1:
-        return 100
-    else:
-        return int((value / 3.1) * 100)
-    
-def get_battery():
-    global BATTERY
-    output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
-    if(output):
-        BATTERY = output.capitalize().strip("\n").split(" ")
-        
-        # Extract and convert the battery value to an integer
-        try:
-            battery_value = int(float(BATTERY[1]))
-        except ValueError:
-            return "Invalid Battery Value"
-
-        # Format and return
-        return f"BATTERY: {battery_value}%"
-    else:
-        return ""
+# Functions moved to pimslo_hardware.py
     
 class PIMSLO(threading.Thread):
     def __init__(self):
@@ -242,7 +183,6 @@ class PIMSLO(threading.Thread):
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
-        self.sync = False
         self.gallery = False
         self.brightness_ctrl_state = False
         self.analog_ctrl_state = False
@@ -254,21 +194,18 @@ class PIMSLO(threading.Thread):
         self.internet_status = False
         self.shutter = False
         
-        # Initialize device availability flags
-        self.has_rotary_encoder = False
-        self.has_neopixel = False
-        self.has_adc = False
-        self.i2c = None
-        self.i2c_busio = None
-        
         # Initialize encoder position tracking
         self.current_value = 0
         self.previous_value = 0
         
-        # Initialize GPIOs and peripherals
-        self.setup_gpio()
-        if self.has_neopixel:
-            self.led_off()
+        # Initialize hardware
+        self.hardware = PimsloHardware()
+        if self.hardware.has_neopixel:
+            self.hardware.led_off()
+        
+        # Initialize processing and sync
+        self.processing = PimsloProcessing(config)
+        self.sync = PimsloSync()
         
         # cleanup old files
         if bool(config["raws"]) == True:
@@ -281,29 +218,10 @@ class PIMSLO(threading.Thread):
         # Make application fullscreen and remove the cursor
         self.app.tk.attributes("-fullscreen", True)
         self.app.tk.config(cursor="none")
-
-        # Create the I2C bus
-        try:
-            self.i2c_busio = busio.I2C(board.SCL, board.SDA)
-            # Create the ADC object using the I2C bus
-            self.ads = ADS.ADS1115(self.i2c_busio)
-            # Create single-ended input on channel 0 and 1
-            self.chan0 = AnalogIn(self.ads, ADS.P0)
-            self.chan1 = AnalogIn(self.ads, ADS.P1)
-            self.has_adc = True
-            print("(init) ADC (ADS1115) Enabled")
-        except Exception as e:
-            print(f"(init) Warning: ADC (ADS1115) not found: {e}")
-            print("(init) Analog controls will be disabled")
-            self.has_adc = False
-            self.i2c_busio = None
-            self.ads = None
-            self.chan0 = None
-            self.chan1 = None
-        # Set the mode to use the GPIO number, not the pin number
-        GPIO.setmode(GPIO.BCM)
-        # GPIO 17 is set as an input and uses the internal pull-down resistor
-        GPIO.setup(17, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
+        
+        # Set callback for when ADC becomes available
+        self.hardware.on_adc_available = lambda: self.app.after(0, self.update_adc_buttons)
+        
         print("Setup Complete")
     
     # Function to create the filename
@@ -390,7 +308,7 @@ class PIMSLO(threading.Thread):
         # Create the top menu bar
         self.top_menu = Box(self.app, align="top", layout="grid")
 
-        self.photo = GPIO.input(17)
+        self.photo = self.hardware.get_gpio_state(17)
         
         if(not self.photo):
             self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
@@ -411,7 +329,7 @@ class PIMSLO(threading.Thread):
             self.video_button.text_color = "black"
             self.video_button.bg = "white"
             
-        if self.has_adc:
+        if self.hardware.has_adc:
             self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
             self.analog_gain_button.text_color = "white"
             self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
@@ -455,8 +373,7 @@ class PIMSLO(threading.Thread):
         self.button_6.text_color = "white"
         
         # Start the I2C device retry mechanism
-        self.device_retry_thread = threading.Thread(target=self.retry_i2c_devices, daemon=True)
-        self.device_retry_thread.start()
+        self.hardware.start_retry_thread()
 
     def show_buttons(self):
         self.button_1.show()
@@ -1440,7 +1357,7 @@ class PIMSLO(threading.Thread):
                 # Check the state of the switch
                 if (not interrupted):
                     previous_photo = self.photo
-                    self.photo = GPIO.input(17)
+                    self.photo = self.hardware.get_gpio_state(17)
                     if (previous_photo != self.photo):
                         if (not self.photo):
                             self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
@@ -1676,40 +1593,19 @@ class PIMSLO(threading.Thread):
             self.usb_text.value = "Syncing..."
             self.app.update()
             time.sleep(1)
-            # Modified to only sync gif and mp4 files
-            sync_usb_func = Popen(['rsync', '-avzP', '--update', '--append',
-                                '--include=*.gif', '--include=*.mp4', '--exclude=*',
-                                self.video_final_dir+"/",  self.usb_path + "/PIMSLO/"],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-
-            # Process output in real-time
-            for line in iter(sync_usb_func.stdout.readline, ""):
-                print(line, end='')  # Optionally print rsync output to console
-                match_current_file = re.search(r'final/[A-Za-z0-9]+\.(gif|mp4)', line)
-
-                if match_current_file:
-                    current_count += 1
-                    current_file = match_current_file.group().replace("final/", "")
-                    print(f"Processing:{current_file}")
-                    self.usb_text.value = f"{current_count}/{self.file_count}:{current_file}"
-                    self.clear_btn_4.bg = "white"
-                    self.app.update()
-                    time.sleep(1)
-                self.clear_btn_4.bg = "black"
-                self.app.update()
-
-            # Handle errors
-            error_message = sync_usb_func.stderr.read()
-            if error_message:
-                print("Error:", error_message)
-                self.rclone_text.value = f"{error_message}"
-                self.app.update()
-            sync_usb_func.wait()
-            time.sleep(1)
-
-            self.clear_btn_4.bg = "white"
-            self.clear_btn_5.bg = "white"
-            self.usb_text.value = "Success!"
+            # Use sync module to sync files
+            success, message = self.sync.sync_usb(self.usb_path)
+            
+            if success:
+                self.clear_btn_4.bg = "white"
+                self.clear_btn_5.bg = "white"
+                self.usb_text.value = "Success!"
+                self.detail_text.value = message
+            else:
+                self.error_clearbtn()
+                self.usb_text.value = "Sync Failed"
+                self.detail_text.value = message
+            
             self.app.update()
             time.sleep(2)
         else:
@@ -1915,7 +1811,8 @@ class PIMSLO(threading.Thread):
         
     def pic_preview(self):
         while(True):
-            self.picam2 = Picamera2()
+            self.hardware.init_camera()
+            self.picam2 = self.hardware.cam
             window_height = 350
             window_width = 630
             self.picam2.start_preview(Preview.QTGL, x=30, y=120,
@@ -1924,7 +1821,7 @@ class PIMSLO(threading.Thread):
             preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
             self.picam2.configure(preview_config)
             self.picam2.start()
-            self.red_led_on()
+            self.hardware.red_led_on()
             ctrls = Controls(self.picam2)
             time.sleep(1)
             # Command to get the window ID
@@ -1958,8 +1855,8 @@ class PIMSLO(threading.Thread):
                 self.count = 0
                 count_limit = 8
                 self.minimized = False
-                if self.has_rotary_encoder:
-                    self.current_value = (int(self.encoder.position))
+                if self.hardware.has_rotary_encoder:
+                    self.current_value = self.hardware.get_encoder_position()
                     self.previous_value = self.current_value
                 else:
                     self.current_value = 0
@@ -2079,7 +1976,7 @@ class PIMSLO(threading.Thread):
             self.video_process.terminate()  # Send a termination signal to the process
             self.video_process.wait()       # Wait for the process to finish
         subprocess.Popen(['pkill', 'libcamera-vid']).wait()
-        self.led_off()
+        self.hardware.led_off()
         return
 
     def kill_still(self):
@@ -2089,109 +1986,13 @@ class PIMSLO(threading.Thread):
             self.video_process.terminate()  # Send a termination signal to the process
             self.video_process.wait()       # Wait for the process to finish
         subprocess.Popen(['pkill', 'libcamera-still']).wait()
-        self.led_off()
+        self.hardware.led_off()
         return
             
-    def setup_gpio(self):
-        try:
-            self.i2c = I2C(1)
-            print("(setup_gpio) Setup i2c")
-        except Exception as e:
-            print(f"(setup_gpio) Error initializing I2C: {e}")
-            print("(setup_gpio) I2C bus not available - all I2C devices will be disabled")
-            self.i2c = None
-            return
-
-        try:
-            # For Rotary Encoder
-            self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
-            self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
-            self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
-            self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
-            self.has_rotary_encoder = True
-            print("(setup_gpio) Rotary Encoder Enabled")
-            
-            # Try to initialize Neopixel if rotary encoder is found
-            try:
-                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
-                self.has_neopixel = True
-                print("(setup_gpio) Neopixel Enabled")
-            except Exception as e:
-                print(f"(setup_gpio) Warning: Neopixel not available: {e}")
-                self.has_neopixel = False
-                self.pixel = None
-                
-        except Exception as e:
-            print(f"(setup_gpio) Warning: Rotary Encoder not found: {e}")
-            print("(setup_gpio) Rotary encoder controls will be disabled")
-            self.has_rotary_encoder = False
-            self.has_neopixel = False
-            self.seesaw = None
-            self.rotary_encoder_button = None
-            self.encoder = None
-            self.pixel = None
-        
-        print("(setup_gpio) GPIO setup complete")
-    
-    def retry_i2c_devices(self):
-        """Periodically retry initialization of failed I2C devices"""
-        retry_interval = 10  # seconds
-        
-        while True:
-            time.sleep(retry_interval)
-            
-            # Try to initialize I2C bus if it failed
-            if self.i2c is None:
-                try:
-                    with interrupt_lock:
-                        self.i2c = I2C(1)
-                    print("(retry_i2c_devices) I2C bus successfully initialized on retry")
-                except Exception as e:
-                    print(f"(retry_i2c_devices) I2C bus still not available: {e}")
-                    continue
-            
-            # Try to initialize rotary encoder if it's not available
-            if not self.has_rotary_encoder and self.i2c is not None:
-                try:
-                    with interrupt_lock:
-                        self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
-                        self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
-                        self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
-                        self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
-                        self.has_rotary_encoder = True
-                    print("(retry_i2c_devices) Rotary Encoder successfully initialized on retry")
-                    
-                    # Try to initialize Neopixel if rotary encoder is now available
-                    if not self.has_neopixel:
-                        try:
-                            with interrupt_lock:
-                                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
-                                self.has_neopixel = True
-                            print("(retry_i2c_devices) Neopixel successfully initialized on retry")
-                        except Exception as e:
-                            print(f"(retry_i2c_devices) Neopixel still not available: {e}")
-                except Exception as e:
-                    print(f"(retry_i2c_devices) Rotary Encoder still not available: {e}")
-            
-            # Try to initialize ADC if it's not available
-            if not self.has_adc:
-                try:
-                    with interrupt_lock:
-                        self.i2c_busio = busio.I2C(board.SCL, board.SDA)
-                        self.ads = ADS.ADS1115(self.i2c_busio)
-                        self.chan0 = AnalogIn(self.ads, ADS.P0)
-                        self.chan1 = AnalogIn(self.ads, ADS.P1)
-                        self.has_adc = True
-                    print("(retry_i2c_devices) ADC (ADS1115) successfully initialized on retry")
-                    
-                    # Update UI to reflect ADC availability
-                    self.app.after(0, self.update_adc_buttons)
-                except Exception as e:
-                    print(f"(retry_i2c_devices) ADC still not available: {e}")
-    
+    # Hardware methods are now handled by self.hardware
     def update_adc_buttons(self):
         """Update the ADC-related buttons when ADC becomes available"""
-        if self.has_adc:
+        if self.hardware.has_adc:
             self.analog_gain_button.text = "Analog Gain:OFF"
             self.analog_gain_button.text_color = "white"
             self.analog_gain_button.command = self.analog_ctrl
@@ -2199,30 +2000,6 @@ class PIMSLO(threading.Thread):
             self.brightness_button.text = "Brightness:OFF"
             self.brightness_button.text_color = "white"
             self.brightness_button.command = self.brightness_ctrl
-
-    def red_led_on(self):
-        if self.has_neopixel:
-            self.pixel.fill(colorwheel(0))
-            self.pixel.brightness = 0.1
-        
-    def green_led_on(self, brightness):
-        if self.has_neopixel:
-            self.pixel.fill(colorwheel(80))
-            self.pixel.brightness = brightness
-    
-    def blue_led_on(self):
-        if self.has_neopixel:
-            self.pixel.fill(colorwheel(170))
-            self.pixel.brightness = 0.1
-
-    def orange_led_on(self):
-        if self.has_neopixel:
-            self.pixel.fill(colorwheel(25))
-            self.pixel.brightness = 0.1
-        
-    def led_off(self):
-        if self.has_neopixel:
-            self.pixel.brightness = 0
         
     def setup_directories(self):
         self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
@@ -2242,7 +2019,7 @@ class PIMSLO(threading.Thread):
         self.video_process = subprocess.Popen(
             'libcamera-vid -t 0 --inline --intra ' + str(config["vid_framerate"]) + " --framerate " + str(config["vid_framerate"]) + ' --vflip --width ' + str(config["resolution"][0]) +' --height ' + str(config["resolution"][1]) +' -o' + self.video_combined_path + ' --qt-preview',
             shell=True)
-        self.red_led_on()
+        self.hardware.red_led_on()
         self.recording = True
         time.sleep(3)
         subprocess.Popen(['xdotool', 'key', 'alt+F11'])
@@ -2319,9 +2096,7 @@ class PIMSLO(threading.Thread):
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
 
     def is_button_pressed(self):
-        if self.has_rotary_encoder:
-            return not self.rotary_encoder_button.value
-        return False
+        return self.hardware.is_button_pressed()
 
     def process_video(self):
         with interrupt_lock:
@@ -2331,7 +2106,7 @@ class PIMSLO(threading.Thread):
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
         if self.has_rotary_encoder:
-            previous_value = self.encoder.position
+            previous_value = self.hardware.get_encoder_position()
             print(f"(process_video) previous_value: {previous_value}")
         else:
             previous_value = 0
@@ -2341,7 +2116,7 @@ class PIMSLO(threading.Thread):
         while True:
             time.sleep(1)
             if self.has_rotary_encoder:
-                current_value = self.encoder.position
+                current_value = self.hardware.get_encoder_position()
                 print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
                 if int(current_value) != int(previous_value):
                     previous_value = current_value
@@ -2369,22 +2144,22 @@ class PIMSLO(threading.Thread):
         # self.processing_window.tk.attributes("-fullscreen", True)
         self.title_text = Text(self.processing_window, color="white", text="Processing...", size=30, grid=[0,0])
         step_text = Text(self.processing_window, color="white", text="", size=18, grid=[0,1])
-        self.green_led_on(0.1)
+        self.hardware.green_led_on(0.1)
         step_text.value = "Cropping video..."
         self.processing_window.update()
         self.processing_window.show()
         video_names = self.crop_video()
-        self.green_led_on(0.2)
+        self.hardware.green_led_on(0.2)
         step_text.value = "Extracting frames..."
         self.processing_window.update()
         self.processing_window.show()
         self.extract_frames(video_names)
-        self.green_led_on(0.3)
+        self.hardware.green_led_on(0.3)
         step_text.value = "Reordering and combining frames..."
         self.processing_window.update()
         self.processing_window.show()
         self.reorder_and_combine_frames(video_names)
-        self.green_led_on(0.5)
+        self.hardware.green_led_on(0.5)
         # cleanup old files and setup new directories
         step_text.value = "Cleaning up..."
         self.processing_window.update()
@@ -2392,50 +2167,19 @@ class PIMSLO(threading.Thread):
         if(bool(config["raws"]) == False):
             self.cleanup()
         time.sleep(1)
-        self.led_off()
+        self.hardware.led_off()
         self.processing_window.destroy()
         print("(process_video)Cleanup and return to main menu")
         self.interrupt = False
         
     def bulk_process(self):
-        # Iterate through each subfolder in the originals folder
-        for folder_name in os.listdir(self.originals_folder):
-            folder_path = os.path.join(self.originals_folder, folder_name)
-
-            # Check if it's a directory
-            if os.path.isdir(folder_path):
-                pic_path = os.path.join(folder_path, "captured.png")
-
-                # Check if the captured.png file exists in this folder
-                if os.path.exists(pic_path):
-                    # Check if the file is empty
-                    if os.path.getsize(pic_path) == 0:
-                        print(f"Empty file found and deleted: {pic_path}")
-                        os.remove(pic_path)
-                    else:
-                        print(f"(bulk_process): captured.png found in {folder_path}")
-                        # recreate folder structure
-                        self.filename = folder_name
-                        self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
-                        self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
-                        self.originals_folder = "/home/pi/Pictures/originals"
-                        self.originals_dir = f"{self.originals_folder}/{self.filename}"
-                        os.makedirs(self.originals_dir, exist_ok=True)
-                        os.makedirs(self.pic_dir, exist_ok=True)
-                        os.makedirs(self.video_raw_dir, exist_ok=True)
-                        os.makedirs(self.video_final_dir, exist_ok=True)
-                        self.video_combined_path = os.path.join(self.video_raw_dir, "combined_video.h264")
-                        # Process the image
-                        self.crop_picture(pic_path)
-                        self.create_gif()
-
-                    shutil.rmtree(folder_path)
-                    print(f"(bulk_process) Deleted folder: {folder_path}")
-
-                else:
-                    print(f"(bulk_process) No captured.png found in {folder_path}")
-                    shutil.rmtree(folder_path)
-                    print(f"(bulk_process) Deleted folder: {folder_path}")
+        processed_count = self.processing.bulk_process_directory(
+            self.originals_folder, 
+            PICTURES_DIR + "/raw",
+            VIDEOS_DIR + "/raw", 
+            self.video_final_dir
+        )
+        print(f"(bulk_process) Processed {processed_count} images")
                     
         
         
@@ -2463,11 +2207,11 @@ class PIMSLO(threading.Thread):
             self.count = 0
         
     def rotary_encoder_full_revolution(self):
-        if not self.has_rotary_encoder:
+        if not self.hardware.has_rotary_encoder:
             return False
         try:
             time.sleep(0.25)
-            self.current_value = (int(self.encoder.position))
+            self.current_value = self.hardware.get_encoder_position()
             with interrupt_lock:
                 interrupted = self.interrupt
             if interrupted:
@@ -2549,7 +2293,7 @@ class PIMSLO(threading.Thread):
             if((self.shutter or self.is_button_pressed()) and self.allow_capture):
                 self.allow_capture = False
                 print(f"\n(rotary_encoder_full_revolution-1): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = (int(self.encoder.position))
+                self.current_value = self.hardware.get_encoder_position()
                 self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
@@ -2558,7 +2302,7 @@ class PIMSLO(threading.Thread):
             elif(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
                 print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
                 print("(rotary_encoder_full_revolution):[ERROR] IN DETERMINING VALUE, rotary encoder moved too fast")
-                self.current_value = (int(self.encoder.position))
+                self.current_value = self.hardware.get_encoder_position()
                 self.previous_value = self.current_value
                 if(self.button_1.image != "./assets/imgs/red-0.png"):
                     self.button_1.image = "./assets/imgs/red-0.png"
@@ -2567,7 +2311,7 @@ class PIMSLO(threading.Thread):
                 self.allow_capture = False
                 print(
                     f"\n(rotary_encoder_full_revolution-2): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = (int(self.encoder.position))
+                self.current_value = self.hardware.get_encoder_position()
                 self.previous_value = self.current_value
                 self.shutter = False
                 if(self.button_1.image != "./assets/imgs/red-100.png"):
@@ -2582,53 +2326,17 @@ class PIMSLO(threading.Thread):
 
 
     def crop_picture(self, pic_path):
-        # FFmpeg commands to crop the picture into 4 sections
-        crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:0" {os.path.join(self.pic_dir, "0002.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:in_h/2" {os.path.join(self.pic_dir, "0003.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
-        ]
-
-        retry_count = 0
-        max_retries = 3
-        quit_retrying = False
-
-        while retry_count < max_retries and not quit_retrying:
-            try:
-                for index, command in enumerate(crop_commands, start=1):
-                    subprocess.run(command, shell=True, check=True)
-                    time.sleep(0.1)  # Wait a bit for the command to fully execute
-
-                    # Dynamic crop for each cropped section
-                    cropped_pic_path = os.path.join(self.pic_dir, f"{str(index).zfill(4)}.png")
-
-                    # Check if the cropped image file exists and is not empty
-                    if not os.path.exists(cropped_pic_path) or os.path.getsize(cropped_pic_path) == 0:
-                        raise Exception(f"Cropped image {cropped_pic_path} was not created or is empty")
-
-                    self.crop_and_save_image(cropped_pic_path, index)
-
-                # remove the original picture
-                if bool(config["raws"]) == True:
-                    print(f"Keeping {pic_path}")
-                else:
-                    print(f"Removing {pic_path}")
-                    os.remove(pic_path)
-
-                break  # Exit the loop if all cropped images are created successfully
-
-            except Exception as e:
-                retry_count += 1
-                print(f"(crop_picture) Error: {str(e)}")
-                error_window = Window(self.app, title="Error", height=200, width=400)
-                error_text = Text(error_window, text=f"Error cropping picture: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
-                quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
-                error_window.show()
-                time.sleep(3)
-                error_window.destroy()
-
-        return quit_retrying
+        # Set up error callback for processing
+        def on_crop_error(error_msg, retry_count, max_retries):
+            error_window = Window(self.app, title="Error", height=200, width=400)
+            error_text = Text(error_window, text=f"Error cropping picture: {error_msg}\nRetrying {retry_count}/{max_retries}", size=14)
+            quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self.processing, 'quit_retrying', True))
+            error_window.show()
+            time.sleep(3)
+            error_window.destroy()
+        
+        self.processing.on_crop_error = on_crop_error
+        return self.processing.crop_picture(pic_path, self.pic_dir, config["raws"])
    
     def format_fnc(self):
         self.update_button_styles(self.format_btn)
@@ -2693,7 +2401,7 @@ class PIMSLO(threading.Thread):
         step_text = Text(self.preview_area, color="white",
                          text="GIF:", size=18, grid=[1, 1])
         step_text.text_color = "white"
-        self.green_led_on(0.1)
+        self.hardware.green_led_on(0.1)
 
         retry_count = 0
         max_retries = 2
@@ -2729,7 +2437,7 @@ class PIMSLO(threading.Thread):
                     raise Exception("GIF file was not created or is empty")
 
                 self.clear_btn_5.bg = "white"
-                self.green_led_on(0.8)
+                self.hardware.green_led_on(0.8)
                 # show the newly created GIF on the screen
                 self.preview_picture.image = self.gif_path
 
@@ -2781,84 +2489,30 @@ class PIMSLO(threading.Thread):
         print("(process_picture)Cleanup and return to main menu")
         if (bool(config["raws"]) == False):
             self.cleanup()
-        self.led_off()
+        self.hardware.led_off()
         step_text.hide()
         self.preview_picture.hide()
         self.return_to_main_window()
 
-    def crop_and_save_image(self, image_path, image_index, total_images=4):
-        parralax_strength_mapping = {
-            'None': 0.0,
-            'Low': 0.1,
-            'Normal': 0.2,
-            'High': 0.3,
-        }
-
-        parralax_effect_strength = parralax_strength_mapping.get(config["parralax_strength"], 0.0)
-        print("(crop_and_save_image)Parralax Effect Strength", parralax_effect_strength)
-        image = Image.open(image_path)
-        original_width, original_height = image.size
-
-        crop_ratio = (image_index - 1) / (total_images - 1)
-        left_crop = crop_ratio * (original_width * parralax_effect_strength)
-        right_crop = (1 - crop_ratio) * (original_width *
-                                         parralax_effect_strength)
-
-        cropped_image = image.crop(
-            (left_crop, 0, original_width - right_crop, original_height))
-
-        new_name = f'{os.path.basename(image_path)}'
-        output_path = os.path.join(self.pic_dir, new_name)
-        cropped_image.save(output_path)
+    # crop_and_save_image is now handled by processing module
 
     def create_gif(self):
-        retry_count = 0
-        max_retries = 3
-        quit_retrying = False
-
-        while retry_count < max_retries and not quit_retrying:
-            try:
-                # create a file with the following text inside it
-                with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
-                    for i in range(1, 5):
-                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
-                    for i in range(3, 0, -1):
-                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
-
-                # Create a gif from the pictures
-                self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
-
-                gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
-                print("(create_gif)", gif_command)
-                subprocess.run(gif_command, shell=True, check=True)
-                time.sleep(0.1)
-                self.clear_btn_4.bg = "white"
-
-                # Check if the GIF file was created and is not empty
-                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
-                    raise Exception("GIF file was not created or is empty")
-
-                self.usb_path = check_usb_drives()
-                if (self.usb_path):
-                    # Copy the gif to the USB drive/PIMSLO
-                    os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
-                    shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
-                    print("(create_gif): Copied GIF to USB drive")
-                break  # Exit the loop if the task is successful
-
-            except Exception as e:
-                retry_count += 1
-                print(f"(create_gif) Error: {str(e)}")
-                error_window = Window(self.app, title="Error",
-                                    height=200, width=400)
-                error_text = Text(error_window, text=f"Error creating GIF: {(e)}\nRetrying {retry_count}/{max_retries}", size=14)
-                quit_button = PushButton(
-                    error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
-                error_window.show()
-                time.sleep(3)
-                error_window.destroy()
-
-        return quit_retrying
+        self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
+        mp4_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4") if config["format"] == "mp4" else None
+        
+        success = self.processing.create_gif(self.pic_dir, self.gif_path, mp4_path, 
+                                           config["gif_framerate"], config["loop_count"])
+        
+        if success:
+            self.clear_btn_4.bg = "white"
+            # Check for USB drive and copy if available
+            self.usb_path = check_usb_drives()
+            if self.usb_path:
+                os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+                shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
+                print("(create_gif): Copied GIF to USB drive")
+        
+        return not success  # Return True if failed (quit_retrying)
 
 
     def return_to_main_window(self):
