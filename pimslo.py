@@ -239,7 +239,7 @@ class PIMSLO(threading.Thread):
         self.filename = None
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
-        self.drive_location = "/home/pi/drive/PIMSLO"
+        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
         self.drive_remote = "MemoryDevice:"  # Remote name for rclone operations
         self.usb_option = None
         self.interrupt = False
@@ -2708,9 +2708,12 @@ class PIMSLO(threading.Thread):
             print("(upload_to_google_drive) Uploading GIF to Google Drive")
             try:
                 print("(upload_to_google_drive)Internet Connection Found")
-                # Upload the GIF using rclone
-                subprocess.run(["rclone", "copy", self.gif_path, self.drive_location], check=True)
-                print("(upload_to_google_drive) GIF uploaded successfully")
+                # Create folder structure and upload the GIF using rclone
+                folder_name = self.filename
+                drive_folder = f"{self.drive_location}/{folder_name}"
+                subprocess.run(["rclone", "mkdir", drive_folder], check=True)
+                subprocess.run(["rclone", "copy", self.gif_path, drive_folder], check=True)
+                print(f"(upload_to_google_drive) GIF uploaded successfully to {folder_name}")
             except Exception as e:
                 print(f"(upload_to_google_drive) Error uploading GIF: {str(e)}")
         else:
@@ -2729,16 +2732,43 @@ class PIMSLO(threading.Thread):
         # Hide the button box and prevent further clicks
         if hasattr(self, 'button_box'):
             self.button_box.hide()
-        # Don't set waiting_for_mp4_decision = False here - wait until we're done
+        
+        # Create a container for loading elements
+        self.loading_container = Box(self.preview_area, grid=[2, 2])
         
         # Show loading text
-        self.loading_text = Text(self.preview_area, 
+        self.loading_text = Text(self.loading_container, 
                                 text="Creating MP4...", 
                                 color="white", 
                                 size=18, 
-                                grid=[2, 2])
+                                grid=[0, 0])
+        
+        # Add cancel button
+        self.upload_cancelled = False
+        self.cancel_button = PushButton(self.loading_container,
+                                      text="Cancel",
+                                      command=self.cancel_upload,
+                                      grid=[0, 1])
+        self.cancel_button.bg = "#ff4444"
+        self.cancel_button.text_color = "white"
+        
         self.app.update()
         
+        # Start the upload in a separate thread
+        self.upload_thread = threading.Thread(target=self._mp4_upload_worker)
+        self.upload_thread.start()
+    
+    def cancel_upload(self):
+        """Cancel the ongoing upload process"""
+        print("(cancel_upload) User cancelled upload")
+        self.upload_cancelled = True
+        if hasattr(self, 'loading_text'):
+            self.loading_text.value = "Cancelling..."
+        if hasattr(self, 'cancel_button'):
+            self.cancel_button.disable()
+    
+    def _mp4_upload_worker(self):
+        """Worker thread for MP4 creation and upload"""
         try:
             # Create MP4 using the same pattern as GIF
             self.mp4_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4")
@@ -2750,6 +2780,12 @@ class PIMSLO(threading.Thread):
             mp4_command = f'ffmpeg -hide_banner -loglevel error -y -r {config["gif_framerate"]} -f concat -safe 0 -i "{input_txt_path}" -c:v libx264 -pix_fmt yuv420p -vf "fps={config["gif_framerate"]}" "{self.mp4_path}"'
             
             print(f"(mp4_upload_process) MP4 command: {mp4_command}")
+            
+            # Check if cancelled before starting
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
             result = subprocess.run(mp4_command, shell=True, capture_output=True, text=True)
             
             if result.returncode != 0:
@@ -2758,21 +2794,36 @@ class PIMSLO(threading.Thread):
                 
             print(f"(mp4_upload_process) MP4 created: {self.mp4_path}")
             
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
             # Update loading text safely
-            try:
-                if hasattr(self, 'loading_text') and self.loading_text:
-                    self.loading_text.value = "📤 Uploading to Google Drive..."
-                    self.app.update()
-            except Exception as e:
-                print(f"(mp4_upload_process) Could not update loading text: {e}")
+            self.app.after(0, self._update_loading_text, "📤 Uploading to Google Drive...")
             
             # Use the same filename as the GIF/MP4
             folder_name = self.filename
             drive_folder = f"{self.drive_location}/{folder_name}"
             
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
             # Upload both GIF and MP4 to the folder
             subprocess.run(["rclone", "mkdir", drive_folder], check=True)
+            
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
             subprocess.run(["rclone", "copy", self.gif_path, drive_folder], check=True)
+            
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
             subprocess.run(["rclone", "copy", self.mp4_path, drive_folder], check=True)
             
             print(f"(mp4_upload_process) Files uploaded to {folder_name}")
@@ -2780,23 +2831,51 @@ class PIMSLO(threading.Thread):
             # Set flag to indicate MP4 was uploaded (to skip auto GIF upload)
             self.mp4_was_uploaded = True
             
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Update loading text for link generation
+            self.app.after(0, self._update_loading_text, "🔗 Generating shareable link...\n(this may take 10-20 seconds)")
+            
             # Get the shareable link for the folder using rclone
             folder_url = None
             try:
                 # Generate shareable link using rclone link command
-                # Use the remote path (MemoryDevice:PIMSLO/folder_name/) not the local mount path
-                remote_folder = f"{self.drive_remote}PIMSLO/{folder_name}/"
+                # Use the remote path (MemoryDevice:Garage_Videos/PIMSLO/folder_name/) not the local mount path
+                remote_folder = f"{self.drive_remote}Garage_Videos/PIMSLO/{folder_name}/"
                 
                 print(f"(mp4_upload_process) Generating shareable link for: {remote_folder}")
-                link_result = subprocess.run(
+                
+                # Run rclone link with timeout
+                link_process = subprocess.Popen(
                     ["rclone", "link", remote_folder],
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
                     text=True
                 )
                 
-                if link_result.returncode == 0 and link_result.stdout:
+                # Wait for process with timeout and check for cancellation
+                timeout = 30  # 30 seconds timeout
+                start_time = time.time()
+                while link_process.poll() is None:
+                    if self.upload_cancelled or (time.time() - start_time) > timeout:
+                        link_process.terminate()
+                        link_process.wait()
+                        if self.upload_cancelled:
+                            self._cleanup_upload()
+                            return
+                        else:
+                            raise TimeoutError("rclone link command timed out after 30 seconds")
+                    time.sleep(0.1)
+                
+                stdout, stderr = link_process.communicate()
+                link_result = link_process
+                
+                if link_result.returncode == 0 and stdout:
                     # rclone link returns the URL in the last line of output
-                    output_lines = link_result.stdout.strip().split('\n')
+                    output_lines = stdout.strip().split('\n')
                     for line in reversed(output_lines):
                         if line.startswith('http'):
                             folder_url = line.strip()
@@ -2804,9 +2883,9 @@ class PIMSLO(threading.Thread):
                             break
                     
                     if not folder_url:
-                        print(f"(mp4_upload_process) Could not find URL in rclone output: {link_result.stdout}")
+                        print(f"(mp4_upload_process) Could not find URL in rclone output: {stdout}")
                 else:
-                    print(f"(mp4_upload_process) rclone link failed: {link_result.stderr}")
+                    print(f"(mp4_upload_process) rclone link failed: {stderr}")
                     
             except Exception as e:
                 print(f"(mp4_upload_process) Error generating shareable link: {e}")
@@ -2816,38 +2895,81 @@ class PIMSLO(threading.Thread):
                 print(f"(mp4_upload_process) Failed to generate shareable link for {folder_name}")
                 folder_url = "Error: Could not generate link"
             
-            # Generate QR code
-            self.show_qr_code(folder_url, folder_name)
+            # Check if cancelled one more time
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Clean up loading UI
+            self.app.after(0, self._destroy_loading_elements)
+            
+            # Generate QR code on main thread
+            self.app.after(0, self.show_qr_code, folder_url, folder_name)
             
             # Now we're done - let the main process continue
             self.waiting_for_mp4_decision = False
             
         except Exception as e:
             print(f"(mp4_upload_process) Error: {str(e)}")
-            # Update loading text with error message
-            if hasattr(self, 'loading_text'):
-                try:
-                    self.loading_text.value = "❌ Error creating MP4"
-                    self.app.update()
-                except:
-                    pass
+            # Update loading text with error message on main thread
+            if not self.upload_cancelled:
+                error_msg = str(e)[:50] if len(str(e)) > 50 else str(e)
+                self.app.after(0, self._update_loading_text, f"❌ Error: {error_msg}")
+                
+                # Show error button on main thread
+                self.app.after(0, self._show_error_button)
             
-            # Show error button
+            self.waiting_for_mp4_decision = False
+    
+    def _show_error_button(self):
+        """Show error button on main thread"""
+        try:
+            self.error_button = PushButton(
+                self.loading_container,
+                text="OK",
+                command=self.close_error_display,
+                grid=[0, 2],
+                width=8,
+                height=2
+            )
+            self.error_button.text_color = "white"
+            self.error_button.bg = "#ff0000"
+        except:
+            pass
+    
+    def _update_loading_text(self, text):
+        """Update loading text on main thread"""
+        if hasattr(self, 'loading_text') and self.loading_text:
             try:
-                self.error_button = PushButton(
-                    self.preview_area,
-                    text="OK",
-                    command=self.close_error_display,
-                    grid=[2, 3],
-                    width=10,
-                    height=2
-                )
-                self.error_button.text_color = "white"
-                self.error_button.bg = "#ff0000"
+                self.loading_text.value = text
             except:
                 pass
-                
-            self.waiting_for_mp4_decision = False
+    
+    def _cleanup_upload(self):
+        """Clean up after cancelled upload"""
+        print("(cleanup_upload) Cleaning up cancelled upload")
+        # Destroy loading elements on main thread
+        self.app.after(0, self._destroy_loading_elements)
+        # Return to main menu
+        self.app.after(100, self.process_picture)
+        
+    def _destroy_loading_elements(self):
+        """Destroy loading UI elements on main thread"""
+        if hasattr(self, 'loading_container'):
+            try:
+                self.loading_container.destroy()
+            except:
+                pass
+        if hasattr(self, 'loading_text'):
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'cancel_button'):
+            try:
+                self.cancel_button.destroy()
+            except:
+                pass
     
     def show_qr_code(self, url, folder_name):
         """Display QR code with the Google Drive folder link"""
