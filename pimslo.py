@@ -2734,13 +2734,13 @@ class PIMSLO(threading.Thread):
             self.button_box.hide()
         
         # Create a container for loading elements (to the right of the GIF)
-        self.loading_container = Box(self.preview_area, grid=[3, 2])
+        self.loading_container = Box(self.preview_area, grid=[3, 1])
         
         # Show loading text
         self.loading_text = Text(self.loading_container, 
                                 text="Creating MP4...", 
                                 color="white", 
-                                size=18, 
+                                size=14, 
                                 grid=[0, 0])
         
         # Add cancel button
@@ -2748,7 +2748,9 @@ class PIMSLO(threading.Thread):
         self.cancel_button = PushButton(self.loading_container,
                                       text="Cancel",
                                       command=self.cancel_upload,
-                                      grid=[0, 1])
+                                      grid=[0, 1],
+                                      width=6,
+                                      height=1)
         self.cancel_button.bg = "#ff4444"
         self.cancel_button.text_color = "white"
         
@@ -2837,7 +2839,7 @@ class PIMSLO(threading.Thread):
                 return
                 
             # Update loading text for link generation
-            self.app.after(0, lambda: self._update_loading_text("🔗 Generating shareable link...\n(this may take 10-20 seconds)"))
+            self.app.after(0, lambda: self._update_loading_text("🔗 Generating link...\n(10-20 seconds)"))
             
             # Get the shareable link for the folder using rclone
             folder_url = None
@@ -2975,9 +2977,7 @@ class PIMSLO(threading.Thread):
         """Display QR code with the Google Drive folder link"""
         print(f"(show_qr_code) Showing QR code for {folder_name} with URL: {url}")
         
-        # Hide loading text
-        if hasattr(self, 'loading_text'):
-            self.loading_text.destroy()
+        # Loading text/container already destroyed by _destroy_loading_elements
         
         # Hide the preview picture temporarily
         if hasattr(self, 'preview_picture'):
