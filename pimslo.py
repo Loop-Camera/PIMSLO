@@ -767,20 +767,45 @@ class PIMSLO(threading.Thread):
         
         self.app.update()
         
+        # Create a list to track valid files
+        valid_files = []
+        
         for file in self.files:
-            if file.endswith(".mp4"):
-                video_path = os.path.join(self.video_final_dir, file)
-                preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
-                
-                # Only generate if preview doesn't exist
-                if not os.path.exists(preview_path):
-                    cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-                    duration = float(subprocess.check_output(cmd_duration).decode('utf-8').strip())
+            try:
+                if file.endswith(".mp4"):
+                    video_path = os.path.join(self.video_final_dir, file)
+                    preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
                     
-                    # Calculate midpoint
-                    midpoint = duration / 2
-                    print("Midpoint", midpoint)
-                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel","error", "-i", video_path, "-vframes", "1", preview_path], check=True)
+                    # Only generate if preview doesn't exist
+                    if not os.path.exists(preview_path):
+                        cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                        result = subprocess.run(cmd_duration, capture_output=True, text=True)
+                        
+                        if result.returncode == 0 and result.stdout.strip():
+                            duration = float(result.stdout.strip())
+                            
+                            # Calculate midpoint
+                            midpoint = duration / 2
+                            print(f"(gallery_btn_function) Generating preview for {file} at midpoint: {midpoint}")
+                            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video_path, "-vframes", "1", preview_path], check=True)
+                            valid_files.append(file)
+                        else:
+                            print(f"(gallery_btn_function) Skipping corrupted MP4: {file}")
+                            # Optionally, remove the corrupted file
+                            # os.remove(video_path)
+                    else:
+                        # File has a preview, so it's likely valid
+                        valid_files.append(file)
+                else:
+                    # GIF files are assumed to be valid
+                    valid_files.append(file)
+            except Exception as e:
+                print(f"(gallery_btn_function) Error processing {file}: {e}")
+                # Skip this file
+                continue
+        
+        # Update the files list to only include valid files
+        self.files = valid_files
 
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
@@ -1112,10 +1137,24 @@ class PIMSLO(threading.Thread):
     def delete_file(self):
         # Delete the selected file and update the list
         if self.file_listbox.value:
-            os.remove(os.path.join(self.video_final_dir, self.file_listbox.value))
-            self.file_listbox.remove(self.file_listbox.value)
-            if self.current_file_index > 0:
-                self.current_file_index -= 1
+            try:
+                file_path = os.path.join(self.video_final_dir, self.file_listbox.value)
+                
+                # Also delete the preview PNG if it exists
+                preview_path = os.path.splitext(file_path)[0] + ".png"
+                if os.path.exists(preview_path):
+                    os.remove(preview_path)
+                    
+                # Delete the main file
+                os.remove(file_path)
+                self.file_listbox.remove(self.file_listbox.value)
+                
+                if self.current_file_index > 0:
+                    self.current_file_index -= 1
+                    
+                print(f"(delete_file) Successfully deleted {self.file_listbox.value}")
+            except Exception as e:
+                print(f"(delete_file) Error deleting file: {e}")
 
     def next_file(self, skip_count=1):
         # Navigate to the next file in the list, skipping 'skip_count' files
@@ -1156,11 +1195,22 @@ class PIMSLO(threading.Thread):
 
         # Check if the file extension is '.mp4'
         if file_extension.lower() == '.mp4':
-            # Play the video using an external player (vlc for Raspberry Pi)
-            video_path = os.path.join(self.video_final_dir, file_name)
-            subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+            try:
+                # Play the video using an external player (vlc for Raspberry Pi)
+                video_path = os.path.join(self.video_final_dir, file_name)
+                
+                # First check if the file is valid
+                probe_cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                result = subprocess.run(probe_cmd, capture_output=True, text=True)
+                
+                if result.returncode == 0:
+                    subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+                else:
+                    print(f"(play_video) File {file_name} is corrupted. Cannot play.")
+            except Exception as e:
+                print(f"(play_video) Error playing video {file_name}: {e}")
         else:
-            print(f"File {file_name} is not an MP4 video. Skipping.")
+            print(f"(play_video) File {file_name} is not an MP4 video. Skipping.")
             return
     
     def show_preview(self, file_name):
@@ -2678,7 +2728,7 @@ class PIMSLO(threading.Thread):
         # Hide the button box and prevent further clicks
         if hasattr(self, 'button_box'):
             self.button_box.hide()
-        self.waiting_for_mp4_decision = False
+        # Don't set waiting_for_mp4_decision = False here - wait until we're done
         
         # Show loading text
         self.loading_text = Text(self.preview_area, 
@@ -2707,9 +2757,13 @@ class PIMSLO(threading.Thread):
                 
             print(f"(mp4_upload_process) MP4 created: {self.mp4_path}")
             
-            # Update loading text
-            self.loading_text.value = "📤 Uploading to Google Drive..."
-            self.app.update()
+            # Update loading text safely
+            try:
+                if hasattr(self, 'loading_text') and self.loading_text:
+                    self.loading_text.value = "📤 Uploading to Google Drive..."
+                    self.app.update()
+            except Exception as e:
+                print(f"(mp4_upload_process) Could not update loading text: {e}")
             
             # Use the same filename as the GIF/MP4
             folder_name = self.filename
@@ -2778,6 +2832,9 @@ class PIMSLO(threading.Thread):
             # Generate QR code
             self.show_qr_code(folder_url, folder_name)
             
+            # Now we're done - let the main process continue
+            self.waiting_for_mp4_decision = False
+            
         except Exception as e:
             print(f"(mp4_upload_process) Error: {str(e)}")
             # Update loading text with error message
@@ -2839,16 +2896,16 @@ class PIMSLO(threading.Thread):
                                  height=300, 
                                  grid=[2, 1])
         
-        # Add informative text
+        # Add informative text with countdown
         self.qr_info_text = Text(self.preview_area,
-                                text=f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4",
+                                text=f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4\n\nAuto-closing in 60 seconds...",
                                 color="white",
                                 size=14,
                                 grid=[2, 2])
         
         # Add escape button
         self.qr_escape_button = PushButton(self.preview_area,
-                                          text="Done",
+                                          text="Close Now",
                                           command=self.close_qr_display,
                                           grid=[2, 3],
                                           width=20,
@@ -2858,11 +2915,29 @@ class PIMSLO(threading.Thread):
         
         self.app.update()
         
-        # Wait for user to close QR display
+        # Wait for user to close QR display or timeout after 60 seconds
         self.showing_qr = True
+        self.qr_start_time = time.time()
+        self.qr_timeout = 60  # seconds
+        
         while self.showing_qr:
-            time.sleep(0.1)
-            self.app.update()
+            elapsed = time.time() - self.qr_start_time
+            remaining = self.qr_timeout - elapsed
+            
+            if remaining <= 0:
+                # Auto close after timeout
+                self.close_qr_display()
+                break
+                
+            # Update countdown
+            try:
+                if hasattr(self, 'qr_info_text') and self.qr_info_text:
+                    self.qr_info_text.value = f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4\n\nAuto-closing in {int(remaining)} seconds..."
+                    self.app.update()
+            except Exception as e:
+                print(f"(show_qr_code) Error updating countdown: {e}")
+                
+            time.sleep(0.5)  # Update every half second
     
     def close_error_display(self):
         """Close error display and clean up"""
