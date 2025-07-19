@@ -2695,19 +2695,16 @@ class PIMSLO(threading.Thread):
             # Use the same input.txt file that was created for the GIF
             input_txt_path = os.path.join(self.pic_dir, "input.txt")
             
-            mp4_command = [
-                "ffmpeg", "-y",
-                "-r", str(config["gif_framerate"]),
-                "-f", "concat",
-                "-safe", "0",
-                "-i", input_txt_path,
-                "-c:v", "libx264",
-                "-pix_fmt", "yuv420p",
-                "-vf", f"fps={config['gif_framerate']},scale={config['resolution'][0]}:-1",
-                self.mp4_path
-            ]
+            # Build ffmpeg command - simpler version that should work
+            mp4_command = f'ffmpeg -hide_banner -loglevel error -y -r {config["gif_framerate"]} -f concat -safe 0 -i "{input_txt_path}" -c:v libx264 -pix_fmt yuv420p -vf "fps={config["gif_framerate"]}" "{self.mp4_path}"'
             
-            subprocess.run(mp4_command, check=True, capture_output=True, text=True)
+            print(f"(mp4_upload_process) MP4 command: {mp4_command}")
+            result = subprocess.run(mp4_command, shell=True, capture_output=True, text=True)
+            
+            if result.returncode != 0:
+                print(f"(mp4_upload_process) ffmpeg stderr: {result.stderr}")
+                raise subprocess.CalledProcessError(result.returncode, mp4_command, result.stdout, result.stderr)
+                
             print(f"(mp4_upload_process) MP4 created: {self.mp4_path}")
             
             # Update loading text
@@ -2783,12 +2780,30 @@ class PIMSLO(threading.Thread):
             
         except Exception as e:
             print(f"(mp4_upload_process) Error: {str(e)}")
-            self.loading_text.value = f"Error: {str(e)}"
-            self.app.update()
-            time.sleep(3)
-            self.waiting_for_mp4_decision = False
+            # Update loading text with error message
             if hasattr(self, 'loading_text'):
-                self.loading_text.destroy()
+                try:
+                    self.loading_text.value = "❌ Error creating MP4"
+                    self.app.update()
+                except:
+                    pass
+            
+            # Show error button
+            try:
+                self.error_button = PushButton(
+                    self.preview_area,
+                    text="OK",
+                    command=self.close_error_display,
+                    grid=[2, 3],
+                    width=10,
+                    height=2
+                )
+                self.error_button.text_color = "white"
+                self.error_button.bg = "#ff0000"
+            except:
+                pass
+                
+            self.waiting_for_mp4_decision = False
     
     def show_qr_code(self, url, folder_name):
         """Display QR code with the Google Drive folder link"""
@@ -2848,6 +2863,19 @@ class PIMSLO(threading.Thread):
         while self.showing_qr:
             time.sleep(0.1)
             self.app.update()
+    
+    def close_error_display(self):
+        """Close error display and clean up"""
+        if hasattr(self, 'loading_text'):
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'error_button'):
+            try:
+                self.error_button.destroy()
+            except:
+                pass
     
     def close_qr_display(self):
         """Close QR code display and return to normal flow"""
