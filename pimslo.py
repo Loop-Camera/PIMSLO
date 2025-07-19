@@ -254,9 +254,21 @@ class PIMSLO(threading.Thread):
         self.internet_status = False
         self.shutter = False
         
+        # Initialize device availability flags
+        self.has_rotary_encoder = False
+        self.has_neopixel = False
+        self.has_adc = False
+        self.i2c = None
+        self.i2c_busio = None
+        
+        # Initialize encoder position tracking
+        self.current_value = 0
+        self.previous_value = 0
+        
         # Initialize GPIOs and peripherals
         self.setup_gpio()
-        self.led_off()
+        if self.has_neopixel:
+            self.led_off()
         
         # cleanup old files
         if bool(config["raws"]) == True:
@@ -271,14 +283,23 @@ class PIMSLO(threading.Thread):
         self.app.tk.config(cursor="none")
 
         # Create the I2C bus
-        self.i2c = busio.I2C(board.SCL, board.SDA)
-
-        # Create the ADC object using the I2C bus
-        self.ads = ADS.ADS1115(self.i2c)
-
-        # Create single-ended input on channel 0 and 1
-        self.chan0 = AnalogIn(self.ads, ADS.P0)
-        self.chan1 = AnalogIn(self.ads, ADS.P1)
+        try:
+            self.i2c_busio = busio.I2C(board.SCL, board.SDA)
+            # Create the ADC object using the I2C bus
+            self.ads = ADS.ADS1115(self.i2c_busio)
+            # Create single-ended input on channel 0 and 1
+            self.chan0 = AnalogIn(self.ads, ADS.P0)
+            self.chan1 = AnalogIn(self.ads, ADS.P1)
+            self.has_adc = True
+            print("(init) ADC (ADS1115) Enabled")
+        except Exception as e:
+            print(f"(init) Warning: ADC (ADS1115) not found: {e}")
+            print("(init) Analog controls will be disabled")
+            self.has_adc = False
+            self.i2c_busio = None
+            self.ads = None
+            self.chan0 = None
+            self.chan1 = None
         # Set the mode to use the GPIO number, not the pin number
         GPIO.setmode(GPIO.BCM)
         # GPIO 17 is set as an input and uses the internal pull-down resistor
@@ -341,6 +362,9 @@ class PIMSLO(threading.Thread):
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
     def brightness_ctrl(self):
+        if not self.has_adc:
+            print("(brightness_ctrl) ADC not available, brightness control disabled")
+            return
         if self.brightness_ctrl_state == False:
             self.brightness_ctrl_state = True
         else:
@@ -348,6 +372,9 @@ class PIMSLO(threading.Thread):
             self.brightness_button.text = "Brightness:OFF"
 
     def analog_ctrl(self):
+        if not self.has_adc:
+            print("(analog_ctrl) ADC not available, analog gain control disabled")
+            return
         if self.analog_ctrl_state == False:
             self.analog_ctrl_state = True
         else:
@@ -384,10 +411,16 @@ class PIMSLO(threading.Thread):
             self.video_button.text_color = "black"
             self.video_button.bg = "white"
             
-        self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
-        self.analog_gain_button.text_color = "white"
-        self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
-        self.brightness_button.text_color = "white"
+        if self.has_adc:
+            self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
+            self.analog_gain_button.text_color = "white"
+            self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
+            self.brightness_button.text_color = "white"
+        else:
+            self.analog_gain_button = PushButton(self.top_menu, text="ADC N/A", command=None, grid=[3, 1], width=15, height=2)
+            self.analog_gain_button.text_color = "gray"
+            self.brightness_button = PushButton(self.top_menu, text="ADC N/A", command=None, grid=[4, 1], width=15, height=2)
+            self.brightness_button.text_color = "gray"
         self.wifi_status_button = PushButton(self.top_menu, text="Wifi", grid=[5, 1], width=12, height=2)
         self.wifi_status_button.text_color = "white"
         self.battery = PushButton(self.top_menu, text=get_battery(), grid=[6, 1], width=13, height=2)
@@ -420,6 +453,10 @@ class PIMSLO(threading.Thread):
         self.button_6 = PushButton(self.side_buttons, text="Settings",
                                    command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
         self.button_6.text_color = "white"
+        
+        # Start the I2C device retry mechanism
+        self.device_retry_thread = threading.Thread(target=self.retry_i2c_devices, daemon=True)
+        self.device_retry_thread.start()
 
     def show_buttons(self):
         self.button_1.show()
@@ -1921,8 +1958,12 @@ class PIMSLO(threading.Thread):
                 self.count = 0
                 count_limit = 8
                 self.minimized = False
-                self.current_value = (int(self.encoder.position))
-                self.previous_value = self.current_value
+                if self.has_rotary_encoder:
+                    self.current_value = (int(self.encoder.position))
+                    self.previous_value = self.current_value
+                else:
+                    self.current_value = 0
+                    self.previous_value = 0
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -1962,14 +2003,14 @@ class PIMSLO(threading.Thread):
                                 subprocess.Popen(
                                     ['xdotool', 'windowminimize', self.window_id])
                                 self.minimized = True
-                        if(self.analog_ctrl_state):
+                        if(self.analog_ctrl_state and self.has_adc):
                             analogue_gain = convert_exposure(self.chan0.voltage)
                             ctrls.AnalogueGain = analogue_gain
                             self.analog_gain_button.text = "Analog Gain:" + \
                                 str(analogue_gain)
                         else:
                             ctrls.AnalogueGain = 5
-                        if(self.brightness_ctrl_state):
+                        if(self.brightness_ctrl_state and self.has_adc):
                             brightness = convert_brightness(self.chan1.voltage)
                             ctrls.Brightness = brightness
                             self.brightness_button.text = "Brightness:" + str(brightness)
@@ -2056,52 +2097,132 @@ class PIMSLO(threading.Thread):
             self.i2c = I2C(1)
             print("(setup_gpio) Setup i2c")
         except Exception as e:
-            print(f"(setup_gpio) Error initializing I2C: {e}. Trying different I2C bus.")
-            sys.exit(1)
+            print(f"(setup_gpio) Error initializing I2C: {e}")
+            print("(setup_gpio) I2C bus not available - all I2C devices will be disabled")
+            self.i2c = None
+            return
 
         try:
             # For Rotary Encoder
             self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
             self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
             self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
-            print("(setup_gpio) Rotary Encoder Enabled")
-        except Exception as e:
-            print(f"(setup_gpio) Error initializing Rotary Encoder: {e}")
-            sys.exit(1)
-
-        try:
-            # Neopixel
-            self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
-            print("(setup_gpio) Neopixel Enabled")
-        except Exception as e:
-            print(f"(setup_gpio) Error initializing Neopixel: {e}")
-            sys.exit(1)
-
-        try:
             self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
-            print("(setup_gpio) Finish Adding Event Detects")
+            self.has_rotary_encoder = True
+            print("(setup_gpio) Rotary Encoder Enabled")
+            
+            # Try to initialize Neopixel if rotary encoder is found
+            try:
+                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
+                self.has_neopixel = True
+                print("(setup_gpio) Neopixel Enabled")
+            except Exception as e:
+                print(f"(setup_gpio) Warning: Neopixel not available: {e}")
+                self.has_neopixel = False
+                self.pixel = None
+                
         except Exception as e:
-            print(f"(setup_gpio) Error initializing Incremental Encoder: {e}")
-            sys.exit(1)
+            print(f"(setup_gpio) Warning: Rotary Encoder not found: {e}")
+            print("(setup_gpio) Rotary encoder controls will be disabled")
+            self.has_rotary_encoder = False
+            self.has_neopixel = False
+            self.seesaw = None
+            self.rotary_encoder_button = None
+            self.encoder = None
+            self.pixel = None
+        
+        print("(setup_gpio) GPIO setup complete")
+    
+    def retry_i2c_devices(self):
+        """Periodically retry initialization of failed I2C devices"""
+        retry_interval = 10  # seconds
+        
+        while True:
+            time.sleep(retry_interval)
+            
+            # Try to initialize I2C bus if it failed
+            if self.i2c is None:
+                try:
+                    with interrupt_lock:
+                        self.i2c = I2C(1)
+                    print("(retry_i2c_devices) I2C bus successfully initialized on retry")
+                except Exception as e:
+                    print(f"(retry_i2c_devices) I2C bus still not available: {e}")
+                    continue
+            
+            # Try to initialize rotary encoder if it's not available
+            if not self.has_rotary_encoder and self.i2c is not None:
+                try:
+                    with interrupt_lock:
+                        self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
+                        self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
+                        self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
+                        self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
+                        self.has_rotary_encoder = True
+                    print("(retry_i2c_devices) Rotary Encoder successfully initialized on retry")
+                    
+                    # Try to initialize Neopixel if rotary encoder is now available
+                    if not self.has_neopixel:
+                        try:
+                            with interrupt_lock:
+                                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
+                                self.has_neopixel = True
+                            print("(retry_i2c_devices) Neopixel successfully initialized on retry")
+                        except Exception as e:
+                            print(f"(retry_i2c_devices) Neopixel still not available: {e}")
+                except Exception as e:
+                    print(f"(retry_i2c_devices) Rotary Encoder still not available: {e}")
+            
+            # Try to initialize ADC if it's not available
+            if not self.has_adc:
+                try:
+                    with interrupt_lock:
+                        self.i2c_busio = busio.I2C(board.SCL, board.SDA)
+                        self.ads = ADS.ADS1115(self.i2c_busio)
+                        self.chan0 = AnalogIn(self.ads, ADS.P0)
+                        self.chan1 = AnalogIn(self.ads, ADS.P1)
+                        self.has_adc = True
+                    print("(retry_i2c_devices) ADC (ADS1115) successfully initialized on retry")
+                    
+                    # Update UI to reflect ADC availability
+                    self.app.after(0, self.update_adc_buttons)
+                except Exception as e:
+                    print(f"(retry_i2c_devices) ADC still not available: {e}")
+    
+    def update_adc_buttons(self):
+        """Update the ADC-related buttons when ADC becomes available"""
+        if self.has_adc:
+            self.analog_gain_button.text = "Analog Gain:OFF"
+            self.analog_gain_button.text_color = "white"
+            self.analog_gain_button.command = self.analog_ctrl
+            
+            self.brightness_button.text = "Brightness:OFF"
+            self.brightness_button.text_color = "white"
+            self.brightness_button.command = self.brightness_ctrl
 
     def red_led_on(self):
-        self.pixel.fill(colorwheel(0))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(0))
+            self.pixel.brightness = 0.1
         
     def green_led_on(self, brightness):
-        self.pixel.fill(colorwheel(80))
-        self.pixel.brightness = brightness
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(80))
+            self.pixel.brightness = brightness
     
     def blue_led_on(self):
-        self.pixel.fill(colorwheel(170))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(170))
+            self.pixel.brightness = 0.1
 
     def orange_led_on(self):
-        self.pixel.fill(colorwheel(25))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(25))
+            self.pixel.brightness = 0.1
         
     def led_off(self):
-        self.pixel.brightness = 0
+        if self.has_neopixel:
+            self.pixel.brightness = 0
         
     def setup_directories(self):
         self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
@@ -2198,7 +2319,9 @@ class PIMSLO(threading.Thread):
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
 
     def is_button_pressed(self):
-        return not self.rotary_encoder_button.value
+        if self.has_rotary_encoder:
+            return not self.rotary_encoder_button.value
+        return False
 
     def process_video(self):
         with interrupt_lock:
@@ -2207,24 +2330,38 @@ class PIMSLO(threading.Thread):
         time.sleep(0.5)
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-        previous_value = self.encoder.position
-        print(f"(process_video) previous_value: {previous_value}")
+        if self.has_rotary_encoder:
+            previous_value = self.encoder.position
+            print(f"(process_video) previous_value: {previous_value}")
+        else:
+            previous_value = 0
+            print("(process_video) Rotary encoder not available, using timer only")
         print("(process_video) Recording Video")
         time.sleep(3)
         while True:
             time.sleep(1)
-            current_value = self.encoder.position
-            print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
-            if int(current_value) != int(previous_value):
-                previous_value = current_value
+            if self.has_rotary_encoder:
+                current_value = self.encoder.position
+                print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
+                if int(current_value) != int(previous_value):
+                    previous_value = current_value
+                else:
+                    print("(process_video) Value hasn't changed, stopping recording")
+                    self.kill_recording()
+                    self.recorder_thread.join()
+                    time.sleep(3)
+                    self.video_process = None
+                    print("(process_video) Allow time for video to finish encoding")
+                    break
             else:
-                print("(process_video) Value hasn't changed, stopping recording")
-                self.kill_recording()
-                self.recorder_thread.join()
-                time.sleep(3)
-                self.video_process = None
-                print("(process_video) Allow time for video to finish encoding")
-                break
+                # Without encoder, use a fixed recording duration or wait for interrupt
+                if self.interrupt:
+                    print("(process_video) Recording interrupted")
+                    self.kill_recording()
+                    self.recorder_thread.join()
+                    time.sleep(3)
+                    self.video_process = None
+                    break
         # Create the main camera preview area
         self.processing_window = Box(self.app, layout="grid",
                                 width="fill", height="fill", align="left")
@@ -2326,6 +2463,8 @@ class PIMSLO(threading.Thread):
             self.count = 0
         
     def rotary_encoder_full_revolution(self):
+        if not self.has_rotary_encoder:
+            return False
         try:
             time.sleep(0.25)
             self.current_value = (int(self.encoder.position))
