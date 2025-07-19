@@ -2782,52 +2782,38 @@ class PIMSLO(threading.Thread):
             # Get the shareable link for the folder using rclone
             folder_url = None
             try:
-                # First, let's make the folder publicly accessible
-                # Use rclone backend command to set permissions
-                backend_cmd = subprocess.run(
-                    ["rclone", "backend", "set", "permissions", drive_folder, "role=reader", "type=anyone"],
+                # Generate shareable link using rclone link command
+                # Note: folder path must end with / for rclone to recognize it as a folder
+                folder_path = drive_folder if drive_folder.endswith('/') else drive_folder + '/'
+                
+                print(f"(mp4_upload_process) Generating shareable link for: {folder_path}")
+                link_result = subprocess.run(
+                    ["rclone", "link", folder_path],
                     capture_output=True,
                     text=True
                 )
-                print(f"(mp4_upload_process) Set public permissions: {backend_cmd.stdout}")
                 
-                # Now get the shareable link
-                link_result = subprocess.run(
-                    ["rclone", "link", drive_folder],
-                    capture_output=True,
-                    text=True,
-                    check=True
-                )
-                folder_url = link_result.stdout.strip()
-                
-                # If that doesn't work, try to get folder metadata
-                if not folder_url or "http" not in folder_url:
-                    # Get folder info including ID
-                    info_result = subprocess.run(
-                        ["rclone", "lsjson", "--no-modtime", "--no-mimetype", drive_folder],
-                        capture_output=True,
-                        text=True
-                    )
+                if link_result.returncode == 0 and link_result.stdout:
+                    # rclone link returns the URL in the last line of output
+                    output_lines = link_result.stdout.strip().split('\n')
+                    for line in reversed(output_lines):
+                        if line.startswith('http'):
+                            folder_url = line.strip()
+                            print(f"(mp4_upload_process) Generated shareable link: {folder_url}")
+                            break
                     
-                    if info_result.returncode == 0:
-                        # The folder exists, construct URL manually
-                        # Try to extract folder ID from the path or metadata
-                        about_result = subprocess.run(
-                            ["rclone", "about", f"{self.drive_location}:"],
-                            capture_output=True,
-                            text=True
-                        )
-                        
-                        # As a fallback, create a search URL that will find the folder
-                        folder_url = f"https://drive.google.com/drive/search?q={folder_name}"
-                        print(f"(mp4_upload_process) Using search URL as fallback")
-                        
+                    if not folder_url:
+                        print(f"(mp4_upload_process) Could not find URL in rclone output: {link_result.stdout}")
+                else:
+                    print(f"(mp4_upload_process) rclone link failed: {link_result.stderr}")
+                    
             except Exception as e:
-                print(f"(mp4_upload_process) Could not get shareable link: {e}")
+                print(f"(mp4_upload_process) Error generating shareable link: {e}")
                 
-            # If all else fails, use a search URL
+            # If we couldn't get a proper link, show an error instead of a search URL
             if not folder_url:
-                folder_url = f"https://drive.google.com/drive/search?q={folder_name}"
+                print(f"(mp4_upload_process) Failed to generate shareable link for {folder_name}")
+                folder_url = "Error: Could not generate link"
             
             # Generate QR code
             self.show_qr_code(folder_url, folder_name)
@@ -2864,7 +2850,7 @@ class PIMSLO(threading.Thread):
     
     def show_qr_code(self, url, folder_name):
         """Display QR code with the Google Drive folder link"""
-        print(f"(show_qr_code) Showing QR code for {folder_name}")
+        print(f"(show_qr_code) Showing QR code for {folder_name} with URL: {url}")
         
         # Hide loading text
         if hasattr(self, 'loading_text'):
@@ -2873,6 +2859,27 @@ class PIMSLO(threading.Thread):
         # Hide the preview picture temporarily
         if hasattr(self, 'preview_picture'):
             self.preview_picture.hide()
+        
+        # Check if we have a valid URL
+        if not url.startswith('http'):
+            # Show error message instead of QR code
+            self.error_text = Text(self.preview_area,
+                                 text=f"❌ Failed to generate shareable link\n\nFiles uploaded to:\n{folder_name}\n\nPlease check Google Drive manually",
+                                 color="white",
+                                 size=14,
+                                 grid=[2, 1])
+            
+            self.error_button = PushButton(self.preview_area,
+                                         text="OK",
+                                         command=self.close_qr_display,
+                                         grid=[2, 2],
+                                         width=10,
+                                         height=2)
+            self.error_button.text_color = "white"
+            self.error_button.bg = "#ff0000"
+            
+            self.app.update()
+            return
         
         # Create QR code
         qr = qrcode.QRCode(
@@ -2969,7 +2976,10 @@ class PIMSLO(threading.Thread):
         
         # Clean up QR display elements
         if hasattr(self, 'qr_container'):
-            self.qr_container.destroy()
+            try:
+                self.qr_container.destroy()
+            except:
+                pass
         if hasattr(self, 'qr_picture'):
             try:
                 self.qr_picture.destroy()
@@ -2988,6 +2998,18 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'qr_escape_button'):
             try:
                 self.qr_escape_button.destroy()
+            except:
+                pass
+        
+        # Clean up error display elements if they exist
+        if hasattr(self, 'error_text'):
+            try:
+                self.error_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'error_button'):
+            try:
+                self.error_button.destroy()
             except:
                 pass
         
