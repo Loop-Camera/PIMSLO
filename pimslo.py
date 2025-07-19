@@ -2889,26 +2889,35 @@ class PIMSLO(threading.Thread):
         qr_path = os.path.join(self.pic_dir, "qrcode.png")
         qr_img.save(qr_path)
         
-        # Display QR code
-        self.qr_picture = Picture(self.preview_area, 
+        # Create a container for the QR code and info side by side
+        self.qr_container = Box(self.preview_area, layout="grid", grid=[2, 1])
+        
+        # Display QR code on the left
+        self.qr_picture = Picture(self.qr_container, 
                                  image=qr_path, 
-                                 width=300, 
-                                 height=300, 
-                                 grid=[2, 1])
+                                 width=250, 
+                                 height=250, 
+                                 grid=[0, 0])
+        
+        # Create a box for text and button on the right
+        self.qr_info_box = Box(self.qr_container, layout="grid", grid=[1, 0])
         
         # Add informative text with countdown
-        self.qr_info_text = Text(self.preview_area,
-                                text=f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4\n\nAuto-closing in 60 seconds...",
+        self.qr_info_text = Text(self.qr_info_box,
+                                text=f"📱 Scan to download\nyour GIF & MP4\n\nFolder:\n{folder_name}\n\nContains:\n{self.filename}.gif\n{self.filename}.mp4\n\nAuto-closing in\n60 seconds...",
                                 color="white",
-                                size=14,
-                                grid=[2, 2])
+                                size=12,
+                                grid=[0, 0])
+        
+        # Add some spacing
+        spacer = Text(self.qr_info_box, text="", grid=[0, 1], height=1)
         
         # Add escape button
-        self.qr_escape_button = PushButton(self.preview_area,
+        self.qr_escape_button = PushButton(self.qr_info_box,
                                           text="Close Now",
                                           command=self.close_qr_display,
-                                          grid=[2, 3],
-                                          width=20,
+                                          grid=[0, 2],
+                                          width=15,
                                           height=2)
         self.qr_escape_button.text_color = "white"
         self.qr_escape_button.bg = "#00b4aa"
@@ -2932,7 +2941,7 @@ class PIMSLO(threading.Thread):
             # Update countdown
             try:
                 if hasattr(self, 'qr_info_text') and self.qr_info_text:
-                    self.qr_info_text.value = f"📱 Scan to download your GIF & MP4\n\nFolder: {folder_name}\nContains: {self.filename}.gif & .mp4\n\nAuto-closing in {int(remaining)} seconds..."
+                    self.qr_info_text.value = f"📱 Scan to download\nyour GIF & MP4\n\nFolder:\n{folder_name}\n\nContains:\n{self.filename}.gif\n{self.filename}.mp4\n\nAuto-closing in\n{int(remaining)} seconds..."
                     self.app.update()
             except Exception as e:
                 print(f"(show_qr_code) Error updating countdown: {e}")
@@ -2959,12 +2968,28 @@ class PIMSLO(threading.Thread):
         self.showing_qr = False
         
         # Clean up QR display elements
+        if hasattr(self, 'qr_container'):
+            self.qr_container.destroy()
         if hasattr(self, 'qr_picture'):
-            self.qr_picture.destroy()
+            try:
+                self.qr_picture.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_info_box'):
+            try:
+                self.qr_info_box.destroy()
+            except:
+                pass
         if hasattr(self, 'qr_info_text'):
-            self.qr_info_text.destroy()
+            try:
+                self.qr_info_text.destroy()
+            except:
+                pass
         if hasattr(self, 'qr_escape_button'):
-            self.qr_escape_button.destroy()
+            try:
+                self.qr_escape_button.destroy()
+            except:
+                pass
         
         # Show preview picture again
         if hasattr(self, 'preview_picture'):
