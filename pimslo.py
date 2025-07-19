@@ -3066,6 +3066,7 @@ class PIMSLO(threading.Thread):
             if remaining <= 0:
                 # Auto close after timeout
                 self.close_qr_display()
+                print("Closing due to no more remaining time")
                 break
                 
             # Update countdown
@@ -3154,6 +3155,9 @@ class PIMSLO(threading.Thread):
             print(f"(close_qr_display) Error destroying button_box: {e}")
             
         self.waiting_for_mp4_decision = False
+        
+        # Restore camera preview now that QR is closed
+        self.interrupt = False
     
     def process_picture(self):
         subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
@@ -3331,12 +3335,22 @@ class PIMSLO(threading.Thread):
             # Wait for the upload thread to complete
             upload_thread.join()
 
-        # cleanup old files and setup new directories
-        print("(process_picture)Cleanup and return to main menu")
+        # cleanup old files and setup new directories before waiting
+        print("(process_picture)Cleanup files")
         if (bool(config["raws"]) == False):
             self.cleanup()
         self.led_off()
         step_text.hide()
+        
+        # Wait for QR code display to finish if it's showing
+        if hasattr(self, 'showing_qr') and self.showing_qr:
+            print("(process_picture) Waiting for QR code display to finish...")
+            while self.showing_qr:
+                time.sleep(0.1)
+                self.app.update()  # Keep GUI responsive
+        
+        # Only hide preview and return to main window after QR code is done
+        print("(process_picture) Returning to main menu")
         self.preview_picture.hide()
         self.return_to_main_window()
         
@@ -3427,7 +3441,9 @@ class PIMSLO(threading.Thread):
         self.wifi_status_button.show()
         self.hide_clearbtn()
         self.show_buttons()
-        self.interrupt = False
+        # Only restore camera preview if we're not showing QR code
+        if not (hasattr(self, 'showing_qr') and self.showing_qr):
+            self.interrupt = False
 
 if __name__ == '__main__':
     try:
