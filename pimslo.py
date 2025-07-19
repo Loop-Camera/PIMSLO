@@ -240,7 +240,7 @@ class PIMSLO(threading.Thread):
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
         self.drive_location = "/home/pi/drive/PIMSLO"
-        self.drive_remote = "PIMSLO:"  # Remote name for rclone operations
+        self.drive_remote = "MemoryDevice:"  # Remote name for rclone operations
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
@@ -2784,8 +2784,8 @@ class PIMSLO(threading.Thread):
             folder_url = None
             try:
                 # Generate shareable link using rclone link command
-                # Use the remote path (PIMSLO:folder_name/) not the local mount path
-                remote_folder = f"{self.drive_remote}{folder_name}/"
+                # Use the remote path (MemoryDevice:PIMSLO/folder_name/) not the local mount path
+                remote_folder = f"{self.drive_remote}PIMSLO/{folder_name}/"
                 
                 print(f"(mp4_upload_process) Generating shareable link for: {remote_folder}")
                 link_result = subprocess.run(
