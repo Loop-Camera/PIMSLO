@@ -29,6 +29,7 @@ import RPi.GPIO as GPIO
 import json
 import random
 from PIL import Image
+import qrcode
 
 global BATTERY
 interrupt_lock = threading.Lock()
@@ -187,58 +188,111 @@ class PIMSLO(threading.Thread):
             print(" Loading Config File")
             pimslo_config = read_file(PIMSLO_CONFIG_FILE)
             print("pimslo_config : ", pimslo_config)
-            if(pimslo_config != config):
-                    print("Config File is different from default")
-                    if(pimslo_config["parralax_strength"] != config["parralax_strength"]):
-                        if pimslo_config['parralax_strength'] == 'None' or pimslo_config['parralax_strength'] == 'Low'  or pimslo_config['parralax_strength'] == 'Normal'  or pimslo_config['parralax_strength'] == 'High':
-                            config["parralax_strength"] = pimslo_config["parralax_strength"]
-                        else:
-                            print("Config parralax_strength is not set to a valid parralax_strength ratio")
-                    if(pimslo_config["format"] != config["format"]):
-                        if pimslo_config['format'] == 'gif' or pimslo_config['format'] == 'mp4':
-                            config["format"] = pimslo_config["format"]
-                        else:
-                            print("Config format is not set to gif or mp4")
-                    if (pimslo_config["resolution"] != config["resolution"]):
-                        if pimslo_config["resolution"] == [1920,1080] or pimslo_config["resolution"] ==  [1280,720]:
-                            config["resolution"] = pimslo_config["resolution"]
-                        else:
-                            print(
-                                "Config Resolution is not set to 720p, 1080p, 2.7k or 4k")
-                    if int(pimslo_config['gif_framerate']) > 0 and int(pimslo_config['gif_framerate']) <= 30:
-                        config["gif_framerate"] = pimslo_config["gif_framerate"]
+            
+            # If config file is empty or corrupted, use defaults
+            if not pimslo_config:
+                print("Config file is empty or corrupted, using defaults")
+                config = default_config.copy()
+                save_file(PIMSLO_CONFIG_FILE, config)
+            else:
+                # Merge loaded config with defaults (defaults fill in missing keys)
+                for key in default_config:
+                    if key not in pimslo_config:
+                        print(f"Missing key '{key}' in config, using default value: {default_config[key]}")
+                        pimslo_config[key] = default_config[key]
+                
+                # Save the updated config with missing keys filled in
+                save_file(PIMSLO_CONFIG_FILE, pimslo_config)
+                
+                # Initialize config from pimslo_config
+                config = pimslo_config.copy()
+                
+                # Now validate and update config values
+                print("Validating config values")
+                
+                # Validate parralax_strength
+                if pimslo_config.get("parralax_strength") and pimslo_config["parralax_strength"] in ['None', 'Low', 'Normal', 'High']:
+                    config["parralax_strength"] = pimslo_config["parralax_strength"]
+                else:
+                    print(f"Invalid parralax_strength '{pimslo_config.get('parralax_strength')}', using default")
+                
+                # Validate format
+                if pimslo_config.get("format") and pimslo_config["format"] in ['gif', 'mp4']:
+                    config["format"] = pimslo_config["format"]
+                else:
+                    print(f"Invalid format '{pimslo_config.get('format')}', using default")
+                
+                # Validate resolution
+                if pimslo_config.get("resolution") and pimslo_config["resolution"] in [[1920,1080], [1280,720]]:
+                    config["resolution"] = pimslo_config["resolution"]
+                else:
+                    print(f"Invalid resolution '{pimslo_config.get('resolution')}', using default")
+                
+                # Validate gif_framerate
+                try:
+                    gif_fps = int(pimslo_config.get('gif_framerate', 0))
+                    if 0 < gif_fps <= 30:
+                        config["gif_framerate"] = gif_fps
                     else:
-                        print("Config gif_framerate is not set to a number over 1 and below 30")
-                    if int(pimslo_config['vid_framerate']) > 0 and int(pimslo_config['vid_framerate']) <= 30:
-                        config["vid_framerate"] = pimslo_config["vid_framerate"]
+                        print(f"Invalid gif_framerate {gif_fps}, using default")
+                except:
+                    print("Invalid gif_framerate format, using default")
+                
+                # Validate vid_framerate
+                try:
+                    vid_fps = int(pimslo_config.get('vid_framerate', 0))
+                    if 0 < vid_fps <= 30:
+                        config["vid_framerate"] = vid_fps
                     else:
-                        print(
-                            "Config vid_framerate is not set to a number over 1 and below 30")
-                    if int(pimslo_config['photo_number']) > 0 and int(pimslo_config['photo_number']) <= 1000000:
-                        config["photo_number"] = pimslo_config["photo_number"]
+                        print(f"Invalid vid_framerate {vid_fps}, using default")
+                except:
+                    print("Invalid vid_framerate format, using default")
+                
+                # Validate photo_number
+                try:
+                    photo_num = int(pimslo_config.get('photo_number', 0))
+                    if 0 < photo_num <= 1000000:
+                        config["photo_number"] = photo_num
                     else:
-                        print(
-                            "Config photo_number is not set to a number over 1 and below 1000000")
-                    if int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
-                        config["loop_count"] = pimslo_config["loop_count"]
+                        print(f"Invalid photo_number {photo_num}, using default")
+                except:
+                    print("Invalid photo_number format, using default")
+                
+                # Validate loop_count (0 is valid for infinite loop)
+                try:
+                    loop_cnt = int(pimslo_config.get('loop_count', -1))
+                    if 0 <= loop_cnt <= 30:
+                        config["loop_count"] = loop_cnt
                     else:
-                        print(
-                            "Config gif_framerate is not set to a number over 1 and below 30")
-                    print("Default Variables have been updated")
+                        print(f"Invalid loop_count {loop_cnt}, using default")
+                except:
+                    print("Invalid loop_count format, using default")
+                
+                # Validate raws (boolean)
+                if isinstance(pimslo_config.get('raws'), bool):
+                    config["raws"] = pimslo_config["raws"]
+                else:
+                    print(f"Invalid raws value '{pimslo_config.get('raws')}', using default")
+                
+                # Validate auto_upload
+                if pimslo_config.get("auto_upload") and pimslo_config["auto_upload"] in ['ON', 'OFF']:
+                    config["auto_upload"] = pimslo_config["auto_upload"]
+                else:
+                    print(f"Invalid auto_upload '{pimslo_config.get('auto_upload')}', using default")
+                
+                print("Config validation completed")
         else:
-            config["parralax_strength"] = 'Normal'
-            config["resolution"] = [1920,1080]
-            config["format"] = 'gif'
-            config["vid_framerate"] = 15
-            config["gif_framerate"] = 4
-            config["loop_count"] = 8
+            # No config file exists, create one with defaults
+            print("No config file found, creating with defaults")
+            save_file(PIMSLO_CONFIG_FILE, default_config)
         
         self.hostname = get_hostname()
         self.recording = False
         self.filename = None
         self.current_file_index = 0
         self.video_final_dir = "/home/pi/Videos/final"
-        self.drive_location = "/home/pi/drive/PIMSLO"
+        self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
+        self.drive_remote = "MemoryDevice:"  # Remote name for rclone operations
         self.usb_option = None
         self.interrupt = False
         self.color_window = False
@@ -254,9 +308,21 @@ class PIMSLO(threading.Thread):
         self.internet_status = False
         self.shutter = False
         
+        # Initialize device availability flags
+        self.has_rotary_encoder = False
+        self.has_neopixel = False
+        self.has_adc = False
+        self.i2c = None
+        self.i2c_busio = None
+        
+        # Initialize encoder position tracking
+        self.current_value = 0
+        self.previous_value = 0
+        
         # Initialize GPIOs and peripherals
         self.setup_gpio()
-        self.led_off()
+        if self.has_neopixel:
+            self.led_off()
         
         # cleanup old files
         if bool(config["raws"]) == True:
@@ -271,14 +337,23 @@ class PIMSLO(threading.Thread):
         self.app.tk.config(cursor="none")
 
         # Create the I2C bus
-        self.i2c = busio.I2C(board.SCL, board.SDA)
-
-        # Create the ADC object using the I2C bus
-        self.ads = ADS.ADS1115(self.i2c)
-
-        # Create single-ended input on channel 0 and 1
-        self.chan0 = AnalogIn(self.ads, ADS.P0)
-        self.chan1 = AnalogIn(self.ads, ADS.P1)
+        try:
+            self.i2c_busio = busio.I2C(board.SCL, board.SDA)
+            # Create the ADC object using the I2C bus
+            self.ads = ADS.ADS1115(self.i2c_busio)
+            # Create single-ended input on channel 0 and 1
+            self.chan0 = AnalogIn(self.ads, ADS.P0)
+            self.chan1 = AnalogIn(self.ads, ADS.P1)
+            self.has_adc = True
+            print("(init) ADC (ADS1115) Enabled")
+        except Exception as e:
+            print(f"(init) Warning: ADC (ADS1115) not found: {e}")
+            print("(init) Analog controls will be disabled")
+            self.has_adc = False
+            self.i2c_busio = None
+            self.ads = None
+            self.chan0 = None
+            self.chan1 = None
         # Set the mode to use the GPIO number, not the pin number
         GPIO.setmode(GPIO.BCM)
         # GPIO 17 is set as an input and uses the internal pull-down resistor
@@ -321,26 +396,24 @@ class PIMSLO(threading.Thread):
     def reset_config(self):
         # Reset the current active config
         pimslo_config = read_file(PIMSLO_CONFIG_FILE)
-        pimslo_config['loop_count'] = default_config['loop_count']
-        pimslo_config['vid_framerate'] = default_config['vid_framerate']
-        pimslo_config['gif_framerate'] = default_config['gif_framerate']
-        pimslo_config['resolution'] = default_config['resolution']
-        pimslo_config['format'] = default_config['format']
-        pimslo_config['parralax_strength'] = default_config['parralax_strength']
-        pimslo_config['photo_number'] = default_config['photo_number']
+        # If config is empty or corrupted, start with defaults
+        if not pimslo_config:
+            pimslo_config = default_config.copy()
+        
+        # Reset all config values to defaults
+        for key in default_config:
+            pimslo_config[key] = default_config[key]
         
         # Reset the local config
-        config['loop_count'] = default_config['loop_count']
-        config['vid_framerate'] = default_config['vid_framerate']
-        config['gif_framerate'] = default_config['gif_framerate']
-        config['resolution'] = default_config['resolution']
-        config['format'] = default_config['format']
-        config['parralax_strength'] = default_config['parralax_strength']
-        config['photo_number'] = default_config['photo_number']
+        for key in default_config:
+            config[key] = default_config[key]
 
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
     def brightness_ctrl(self):
+        if not self.has_adc:
+            print("(brightness_ctrl) ADC not available, brightness control disabled")
+            return
         if self.brightness_ctrl_state == False:
             self.brightness_ctrl_state = True
         else:
@@ -348,6 +421,9 @@ class PIMSLO(threading.Thread):
             self.brightness_button.text = "Brightness:OFF"
 
     def analog_ctrl(self):
+        if not self.has_adc:
+            print("(analog_ctrl) ADC not available, analog gain control disabled")
+            return
         if self.analog_ctrl_state == False:
             self.analog_ctrl_state = True
         else:
@@ -384,10 +460,16 @@ class PIMSLO(threading.Thread):
             self.video_button.text_color = "black"
             self.video_button.bg = "white"
             
-        self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
-        self.analog_gain_button.text_color = "white"
-        self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
-        self.brightness_button.text_color = "white"
+        if self.has_adc:
+            self.analog_gain_button = PushButton(self.top_menu, text="Analog Gain:OFF", command=self.analog_ctrl, grid=[3, 1], width=15, height=2)
+            self.analog_gain_button.text_color = "white"
+            self.brightness_button = PushButton(self.top_menu, text="Brightness:OFF", command=self.brightness_ctrl, grid=[4, 1], width=15, height=2)
+            self.brightness_button.text_color = "white"
+        else:
+            self.analog_gain_button = PushButton(self.top_menu, text="ADC N/A", command=None, grid=[3, 1], width=15, height=2)
+            self.analog_gain_button.text_color = "gray"
+            self.brightness_button = PushButton(self.top_menu, text="ADC N/A", command=None, grid=[4, 1], width=15, height=2)
+            self.brightness_button.text_color = "gray"
         self.wifi_status_button = PushButton(self.top_menu, text="Wifi", grid=[5, 1], width=12, height=2)
         self.wifi_status_button.text_color = "white"
         self.battery = PushButton(self.top_menu, text=get_battery(), grid=[6, 1], width=13, height=2)
@@ -420,6 +502,10 @@ class PIMSLO(threading.Thread):
         self.button_6 = PushButton(self.side_buttons, text="Settings",
                                    command=self.settings_btn_function, grid=[1, 5], width=10, height=3)
         self.button_6.text_color = "white"
+        
+        # Start the I2C device retry mechanism
+        self.device_retry_thread = threading.Thread(target=self.retry_i2c_devices, daemon=True)
+        self.device_retry_thread.start()
 
     def show_buttons(self):
         self.button_1.show()
@@ -729,20 +815,45 @@ class PIMSLO(threading.Thread):
         
         self.app.update()
         
+        # Create a list to track valid files
+        valid_files = []
+        
         for file in self.files:
-            if file.endswith(".mp4"):
-                video_path = os.path.join(self.video_final_dir, file)
-                preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
-                
-                # Only generate if preview doesn't exist
-                if not os.path.exists(preview_path):
-                    cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-                    duration = float(subprocess.check_output(cmd_duration).decode('utf-8').strip())
+            try:
+                if file.endswith(".mp4"):
+                    video_path = os.path.join(self.video_final_dir, file)
+                    preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
                     
-                    # Calculate midpoint
-                    midpoint = duration / 2
-                    print("Midpoint", midpoint)
-                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel","error", "-i", video_path, "-vframes", "1", preview_path], check=True)
+                    # Only generate if preview doesn't exist
+                    if not os.path.exists(preview_path):
+                        cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                        result = subprocess.run(cmd_duration, capture_output=True, text=True)
+                        
+                        if result.returncode == 0 and result.stdout.strip():
+                            duration = float(result.stdout.strip())
+                            
+                            # Calculate midpoint
+                            midpoint = duration / 2
+                            print(f"(gallery_btn_function) Generating preview for {file} at midpoint: {midpoint}")
+                            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video_path, "-vframes", "1", preview_path], check=True)
+                            valid_files.append(file)
+                        else:
+                            print(f"(gallery_btn_function) Skipping corrupted MP4: {file}")
+                            # Optionally, remove the corrupted file
+                            # os.remove(video_path)
+                    else:
+                        # File has a preview, so it's likely valid
+                        valid_files.append(file)
+                else:
+                    # GIF files are assumed to be valid
+                    valid_files.append(file)
+            except Exception as e:
+                print(f"(gallery_btn_function) Error processing {file}: {e}")
+                # Skip this file
+                continue
+        
+        # Update the files list to only include valid files
+        self.files = valid_files
 
         # Step 3: Hide the loading message after previews are generated
         self.loading_text.hide()
@@ -1074,10 +1185,24 @@ class PIMSLO(threading.Thread):
     def delete_file(self):
         # Delete the selected file and update the list
         if self.file_listbox.value:
-            os.remove(os.path.join(self.video_final_dir, self.file_listbox.value))
-            self.file_listbox.remove(self.file_listbox.value)
-            if self.current_file_index > 0:
-                self.current_file_index -= 1
+            try:
+                file_path = os.path.join(self.video_final_dir, self.file_listbox.value)
+                
+                # Also delete the preview PNG if it exists
+                preview_path = os.path.splitext(file_path)[0] + ".png"
+                if os.path.exists(preview_path):
+                    os.remove(preview_path)
+                    
+                # Delete the main file
+                os.remove(file_path)
+                self.file_listbox.remove(self.file_listbox.value)
+                
+                if self.current_file_index > 0:
+                    self.current_file_index -= 1
+                    
+                print(f"(delete_file) Successfully deleted {self.file_listbox.value}")
+            except Exception as e:
+                print(f"(delete_file) Error deleting file: {e}")
 
     def next_file(self, skip_count=1):
         # Navigate to the next file in the list, skipping 'skip_count' files
@@ -1118,11 +1243,22 @@ class PIMSLO(threading.Thread):
 
         # Check if the file extension is '.mp4'
         if file_extension.lower() == '.mp4':
-            # Play the video using an external player (vlc for Raspberry Pi)
-            video_path = os.path.join(self.video_final_dir, file_name)
-            subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+            try:
+                # Play the video using an external player (vlc for Raspberry Pi)
+                video_path = os.path.join(self.video_final_dir, file_name)
+                
+                # First check if the file is valid
+                probe_cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
+                result = subprocess.run(probe_cmd, capture_output=True, text=True)
+                
+                if result.returncode == 0:
+                    subprocess.Popen(["vlc", "--play-and-exit", "--no-video-title-show", "--fullscreen", "--qt-minimal-view", video_path])
+                else:
+                    print(f"(play_video) File {file_name} is corrupted. Cannot play.")
+            except Exception as e:
+                print(f"(play_video) Error playing video {file_name}: {e}")
         else:
-            print(f"File {file_name} is not an MP4 video. Skipping.")
+            print(f"(play_video) File {file_name} is not an MP4 video. Skipping.")
             return
     
     def show_preview(self, file_name):
@@ -1921,8 +2057,12 @@ class PIMSLO(threading.Thread):
                 self.count = 0
                 count_limit = 8
                 self.minimized = False
-                self.current_value = (int(self.encoder.position))
-                self.previous_value = self.current_value
+                if self.has_rotary_encoder:
+                    self.current_value = (int(self.encoder.position))
+                    self.previous_value = self.current_value
+                else:
+                    self.current_value = 0
+                    self.previous_value = 0
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -1962,14 +2102,14 @@ class PIMSLO(threading.Thread):
                                 subprocess.Popen(
                                     ['xdotool', 'windowminimize', self.window_id])
                                 self.minimized = True
-                        if(self.analog_ctrl_state):
+                        if(self.analog_ctrl_state and self.has_adc):
                             analogue_gain = convert_exposure(self.chan0.voltage)
                             ctrls.AnalogueGain = analogue_gain
                             self.analog_gain_button.text = "Analog Gain:" + \
                                 str(analogue_gain)
                         else:
                             ctrls.AnalogueGain = 5
-                        if(self.brightness_ctrl_state):
+                        if(self.brightness_ctrl_state and self.has_adc):
                             brightness = convert_brightness(self.chan1.voltage)
                             ctrls.Brightness = brightness
                             self.brightness_button.text = "Brightness:" + str(brightness)
@@ -2056,52 +2196,132 @@ class PIMSLO(threading.Thread):
             self.i2c = I2C(1)
             print("(setup_gpio) Setup i2c")
         except Exception as e:
-            print(f"(setup_gpio) Error initializing I2C: {e}. Trying different I2C bus.")
-            sys.exit(1)
+            print(f"(setup_gpio) Error initializing I2C: {e}")
+            print("(setup_gpio) I2C bus not available - all I2C devices will be disabled")
+            self.i2c = None
+            return
 
         try:
             # For Rotary Encoder
             self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
             self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
             self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
-            print("(setup_gpio) Rotary Encoder Enabled")
-        except Exception as e:
-            print(f"(setup_gpio) Error initializing Rotary Encoder: {e}")
-            sys.exit(1)
-
-        try:
-            # Neopixel
-            self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
-            print("(setup_gpio) Neopixel Enabled")
-        except Exception as e:
-            print(f"(setup_gpio) Error initializing Neopixel: {e}")
-            sys.exit(1)
-
-        try:
             self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
-            print("(setup_gpio) Finish Adding Event Detects")
+            self.has_rotary_encoder = True
+            print("(setup_gpio) Rotary Encoder Enabled")
+            
+            # Try to initialize Neopixel if rotary encoder is found
+            try:
+                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
+                self.has_neopixel = True
+                print("(setup_gpio) Neopixel Enabled")
+            except Exception as e:
+                print(f"(setup_gpio) Warning: Neopixel not available: {e}")
+                self.has_neopixel = False
+                self.pixel = None
+                
         except Exception as e:
-            print(f"(setup_gpio) Error initializing Incremental Encoder: {e}")
-            sys.exit(1)
+            print(f"(setup_gpio) Warning: Rotary Encoder not found: {e}")
+            print("(setup_gpio) Rotary encoder controls will be disabled")
+            self.has_rotary_encoder = False
+            self.has_neopixel = False
+            self.seesaw = None
+            self.rotary_encoder_button = None
+            self.encoder = None
+            self.pixel = None
+        
+        print("(setup_gpio) GPIO setup complete")
+    
+    def retry_i2c_devices(self):
+        """Periodically retry initialization of failed I2C devices"""
+        retry_interval = 10  # seconds
+        
+        while True:
+            time.sleep(retry_interval)
+            
+            # Try to initialize I2C bus if it failed
+            if self.i2c is None:
+                try:
+                    with interrupt_lock:
+                        self.i2c = I2C(1)
+                    print("(retry_i2c_devices) I2C bus successfully initialized on retry")
+                except Exception as e:
+                    print(f"(retry_i2c_devices) I2C bus still not available: {e}")
+                    continue
+            
+            # Try to initialize rotary encoder if it's not available
+            if not self.has_rotary_encoder and self.i2c is not None:
+                try:
+                    with interrupt_lock:
+                        self.seesaw = seesaw.Seesaw(self.i2c, addr=0x36)
+                        self.seesaw.pin_mode(24, self.seesaw.INPUT_PULLUP)
+                        self.rotary_encoder_button = digitalio.DigitalIO(self.seesaw, 24)
+                        self.encoder = rotaryio.IncrementalEncoder(self.seesaw)
+                        self.has_rotary_encoder = True
+                    print("(retry_i2c_devices) Rotary Encoder successfully initialized on retry")
+                    
+                    # Try to initialize Neopixel if rotary encoder is now available
+                    if not self.has_neopixel:
+                        try:
+                            with interrupt_lock:
+                                self.pixel = neopixel.NeoPixel(self.seesaw, 6, 1)
+                                self.has_neopixel = True
+                            print("(retry_i2c_devices) Neopixel successfully initialized on retry")
+                        except Exception as e:
+                            print(f"(retry_i2c_devices) Neopixel still not available: {e}")
+                except Exception as e:
+                    print(f"(retry_i2c_devices) Rotary Encoder still not available: {e}")
+            
+            # Try to initialize ADC if it's not available
+            if not self.has_adc:
+                try:
+                    with interrupt_lock:
+                        self.i2c_busio = busio.I2C(board.SCL, board.SDA)
+                        self.ads = ADS.ADS1115(self.i2c_busio)
+                        self.chan0 = AnalogIn(self.ads, ADS.P0)
+                        self.chan1 = AnalogIn(self.ads, ADS.P1)
+                        self.has_adc = True
+                    print("(retry_i2c_devices) ADC (ADS1115) successfully initialized on retry")
+                    
+                    # Update UI to reflect ADC availability
+                    self.app.after(0, self.update_adc_buttons)
+                except Exception as e:
+                    print(f"(retry_i2c_devices) ADC still not available: {e}")
+    
+    def update_adc_buttons(self):
+        """Update the ADC-related buttons when ADC becomes available"""
+        if self.has_adc:
+            self.analog_gain_button.text = "Analog Gain:OFF"
+            self.analog_gain_button.text_color = "white"
+            self.analog_gain_button.command = self.analog_ctrl
+            
+            self.brightness_button.text = "Brightness:OFF"
+            self.brightness_button.text_color = "white"
+            self.brightness_button.command = self.brightness_ctrl
 
     def red_led_on(self):
-        self.pixel.fill(colorwheel(0))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(0))
+            self.pixel.brightness = 0.1
         
     def green_led_on(self, brightness):
-        self.pixel.fill(colorwheel(80))
-        self.pixel.brightness = brightness
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(80))
+            self.pixel.brightness = brightness
     
     def blue_led_on(self):
-        self.pixel.fill(colorwheel(170))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(170))
+            self.pixel.brightness = 0.1
 
     def orange_led_on(self):
-        self.pixel.fill(colorwheel(25))
-        self.pixel.brightness = 0.1
+        if self.has_neopixel:
+            self.pixel.fill(colorwheel(25))
+            self.pixel.brightness = 0.1
         
     def led_off(self):
-        self.pixel.brightness = 0
+        if self.has_neopixel:
+            self.pixel.brightness = 0
         
     def setup_directories(self):
         self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
@@ -2198,7 +2418,9 @@ class PIMSLO(threading.Thread):
         subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
 
     def is_button_pressed(self):
-        return not self.rotary_encoder_button.value
+        if self.has_rotary_encoder:
+            return not self.rotary_encoder_button.value
+        return False
 
     def process_video(self):
         with interrupt_lock:
@@ -2207,24 +2429,38 @@ class PIMSLO(threading.Thread):
         time.sleep(0.5)
         self.recorder_thread = threading.Thread(target=self.record_video)
         self.recorder_thread.start()
-        previous_value = self.encoder.position
-        print(f"(process_video) previous_value: {previous_value}")
+        if self.has_rotary_encoder:
+            previous_value = self.encoder.position
+            print(f"(process_video) previous_value: {previous_value}")
+        else:
+            previous_value = 0
+            print("(process_video) Rotary encoder not available, using timer only")
         print("(process_video) Recording Video")
         time.sleep(3)
         while True:
             time.sleep(1)
-            current_value = self.encoder.position
-            print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
-            if int(current_value) != int(previous_value):
-                previous_value = current_value
+            if self.has_rotary_encoder:
+                current_value = self.encoder.position
+                print(f"(process_video) current_value: {current_value}, previous_value: {previous_value}")
+                if int(current_value) != int(previous_value):
+                    previous_value = current_value
+                else:
+                    print("(process_video) Value hasn't changed, stopping recording")
+                    self.kill_recording()
+                    self.recorder_thread.join()
+                    time.sleep(3)
+                    self.video_process = None
+                    print("(process_video) Allow time for video to finish encoding")
+                    break
             else:
-                print("(process_video) Value hasn't changed, stopping recording")
-                self.kill_recording()
-                self.recorder_thread.join()
-                time.sleep(3)
-                self.video_process = None
-                print("(process_video) Allow time for video to finish encoding")
-                break
+                # Without encoder, use a fixed recording duration or wait for interrupt
+                if self.interrupt:
+                    print("(process_video) Recording interrupted")
+                    self.kill_recording()
+                    self.recorder_thread.join()
+                    time.sleep(3)
+                    self.video_process = None
+                    break
         # Create the main camera preview area
         self.processing_window = Box(self.app, layout="grid",
                                 width="fill", height="fill", align="left")
@@ -2326,6 +2562,8 @@ class PIMSLO(threading.Thread):
             self.count = 0
         
     def rotary_encoder_full_revolution(self):
+        if not self.has_rotary_encoder:
+            return False
         try:
             time.sleep(0.25)
             self.current_value = (int(self.encoder.position))
@@ -2517,13 +2755,486 @@ class PIMSLO(threading.Thread):
             print("(upload_to_google_drive) Uploading GIF to Google Drive")
             try:
                 print("(upload_to_google_drive)Internet Connection Found")
-                # Upload the GIF using rclone
-                subprocess.run(["rclone", "copy", self.gif_path, self.drive_location], check=True)
-                print("(upload_to_google_drive) GIF uploaded successfully")
+                # Create folder structure and upload the GIF using rclone
+                folder_name = self.filename
+                drive_folder = f"{self.drive_location}/{folder_name}"
+                subprocess.run(["rclone", "mkdir", drive_folder], check=True)
+                subprocess.run(["rclone", "copy", self.gif_path, drive_folder], check=True)
+                print(f"(upload_to_google_drive) GIF uploaded successfully to {folder_name}")
             except Exception as e:
                 print(f"(upload_to_google_drive) Error uploading GIF: {str(e)}")
         else:
             print("(upload_to_google_drive) Wi-Fi not connected. Skipping upload.")
+    
+    def skip_mp4_upload(self):
+        """Skip MP4 creation and upload"""
+        print("(skip_mp4_upload) User skipped MP4 upload")
+        self.waiting_for_mp4_decision = False
+        # Set flag to skip GIF upload too
+        self.skip_all_uploads = True
+        # Don't destroy here - let the main cleanup handle it
+    
+    def mp4_upload_process(self):
+        """Create MP4 and upload both GIF and MP4 to Google Drive, then show QR code"""
+        print("(mp4_upload_process) Starting MP4 creation and upload process")
+        
+        # Hide the button box and prevent further clicks
+        if hasattr(self, 'button_box'):
+            self.button_box.hide()
+        
+        # Create a container for loading elements (to the right of the GIF)
+        self.loading_container = Box(self.preview_area, grid=[3, 1])
+        
+        # Show loading text
+        self.loading_text = Text(self.loading_container, 
+                                text="Creating MP4...", 
+                                color="white", 
+                                size=14, 
+                                grid=[0, 0])
+        
+        # Add cancel button
+        self.upload_cancelled = False
+        self.cancel_button = PushButton(self.loading_container,
+                                      text="Cancel",
+                                      command=self.cancel_upload,
+                                      grid=[0, 1],
+                                      width=6,
+                                      height=1)
+        self.cancel_button.bg = "#ff4444"
+        self.cancel_button.text_color = "white"
+        
+        self.app.update()
+        
+        # Start the upload in a separate thread
+        self.upload_thread = threading.Thread(target=self._mp4_upload_worker)
+        self.upload_thread.start()
+    
+    def cancel_upload(self):
+        """Cancel the ongoing upload process"""
+        print("(cancel_upload) User cancelled upload")
+        self.upload_cancelled = True
+        if hasattr(self, 'loading_text'):
+            self.loading_text.value = "Cancelling..."
+        if hasattr(self, 'cancel_button'):
+            self.cancel_button.disable()
+    
+    def _mp4_upload_worker(self):
+        """Worker thread for MP4 creation and upload"""
+        try:
+            # Create MP4 using the same pattern as GIF
+            self.mp4_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4")
+            
+            # Create a longer pattern for MP4 (6 seconds minimum)
+            mp4_input_txt_path = os.path.join(self.pic_dir, "mp4_input.txt")
+            target_seconds = 6
+            fps = config["gif_framerate"]
+            frames_per_loop = 6  # 1->2->3->4->3->2
+            loops_needed = max(1, (target_seconds * fps) // frames_per_loop)
+            
+            print(f"(mp4_upload_process) Creating MP4 with {loops_needed} loops ({loops_needed * frames_per_loop} frames) at {fps} fps for ~{(loops_needed * frames_per_loop) / fps:.1f} seconds")
+            
+            with open(mp4_input_txt_path, "w") as f:
+                for _ in range(loops_needed):
+                    # Forward: 1->2->3->4
+                    for i in range(1, 5):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+                    # Backward: 3->2
+                    for i in range(3, 0, -1):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+            
+            # Build ffmpeg command - simpler version that should work
+            mp4_command = f'ffmpeg -hide_banner -loglevel error -y -r {config["gif_framerate"]} -f concat -safe 0 -i "{mp4_input_txt_path}" -c:v libx264 -pix_fmt yuv420p -vf "fps={config["gif_framerate"]}" "{self.mp4_path}"'
+            
+            print(f"(mp4_upload_process) MP4 command: {mp4_command}")
+            
+            # Check if cancelled before starting
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            result = subprocess.run(mp4_command, shell=True, capture_output=True, text=True)
+            
+            if result.returncode != 0:
+                print(f"(mp4_upload_process) ffmpeg stderr: {result.stderr}")
+                raise subprocess.CalledProcessError(result.returncode, mp4_command, result.stdout, result.stderr)
+                
+            print(f"(mp4_upload_process) MP4 created: {self.mp4_path}")
+            
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Update loading text safely
+            self.app.after(0, lambda: self._update_loading_text("📤 Uploading to Google Drive..."))
+            
+            # Use the same filename as the GIF/MP4
+            folder_name = self.filename
+            drive_folder = f"{self.drive_location}/{folder_name}"
+            
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Upload both GIF and MP4 to the folder
+            subprocess.run(["rclone", "mkdir", drive_folder], check=True)
+            
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            subprocess.run(["rclone", "copy", self.gif_path, drive_folder], check=True)
+            
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            subprocess.run(["rclone", "copy", self.mp4_path, drive_folder], check=True)
+            
+            print(f"(mp4_upload_process) Files uploaded to {folder_name}")
+            
+            # Set flag to indicate MP4 was uploaded (to skip auto GIF upload)
+            self.mp4_was_uploaded = True
+            
+            # Check if cancelled
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Update loading text for link generation
+            self.app.after(0, lambda: self._update_loading_text("🔗 Generating link...\n(10-20 seconds)"))
+            
+            # Get the shareable link for the folder using rclone
+            folder_url = None
+            try:
+                # Generate shareable link using rclone link command
+                # Use the remote path (MemoryDevice:Garage_Videos/PIMSLO/folder_name/) not the local mount path
+                remote_folder = f"{self.drive_remote}Garage_Videos/PIMSLO/{folder_name}/"
+                
+                print(f"(mp4_upload_process) Generating shareable link for: {remote_folder}")
+                
+                # Run rclone link with timeout
+                link_process = subprocess.Popen(
+                    ["rclone", "link", remote_folder],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+                
+                # Wait for process with timeout and check for cancellation
+                timeout = 30  # 30 seconds timeout
+                start_time = time.time()
+                while link_process.poll() is None:
+                    if self.upload_cancelled or (time.time() - start_time) > timeout:
+                        link_process.terminate()
+                        link_process.wait()
+                        if self.upload_cancelled:
+                            self._cleanup_upload()
+                            return
+                        else:
+                            raise TimeoutError("rclone link command timed out after 30 seconds")
+                    time.sleep(0.1)
+                
+                stdout, stderr = link_process.communicate()
+                link_result = link_process
+                
+                if link_result.returncode == 0 and stdout:
+                    # rclone link returns the URL in the last line of output
+                    output_lines = stdout.strip().split('\n')
+                    for line in reversed(output_lines):
+                        if line.startswith('http'):
+                            folder_url = line.strip()
+                            print(f"(mp4_upload_process) Generated shareable link: {folder_url}")
+                            break
+                    
+                    if not folder_url:
+                        print(f"(mp4_upload_process) Could not find URL in rclone output: {stdout}")
+                else:
+                    print(f"(mp4_upload_process) rclone link failed: {stderr}")
+                    
+            except Exception as e:
+                print(f"(mp4_upload_process) Error generating shareable link: {e}")
+                
+            # If we couldn't get a proper link, show an error instead of a search URL
+            if not folder_url:
+                print(f"(mp4_upload_process) Failed to generate shareable link for {folder_name}")
+                folder_url = "Error: Could not generate link"
+            
+            # Check if cancelled one more time
+            if self.upload_cancelled:
+                self._cleanup_upload()
+                return
+                
+            # Clean up loading UI
+            self.app.after(0, lambda: self._destroy_loading_elements())
+            
+            # Generate QR code on main thread
+            self.app.after(0, lambda: self.show_qr_code(folder_url, folder_name))
+            
+            # Now we're done - let the main process continue
+            self.waiting_for_mp4_decision = False
+            
+        except Exception as e:
+            print(f"(mp4_upload_process) Error: {str(e)}")
+            # Update loading text with error message on main thread
+            if not self.upload_cancelled:
+                error_msg = str(e)[:50] if len(str(e)) > 50 else str(e)
+                self.app.after(0, lambda: self._update_loading_text(f"❌ Error: {error_msg}"))
+                
+                # Show error button on main thread
+                self.app.after(0, lambda: self._show_error_button())
+            
+            self.waiting_for_mp4_decision = False
+    
+    def _show_error_button(self):
+        """Show error button on main thread"""
+        try:
+            self.error_button = PushButton(
+                self.loading_container,
+                text="OK",
+                command=self.close_error_display,
+                grid=[0, 2],
+                width=8,
+                height=2
+            )
+            self.error_button.text_color = "white"
+            self.error_button.bg = "#ff0000"
+        except:
+            pass
+    
+    def _update_loading_text(self, text):
+        """Update loading text on main thread"""
+        if hasattr(self, 'loading_text') and self.loading_text:
+            try:
+                self.loading_text.value = text
+            except:
+                pass
+    
+    def _cleanup_upload(self):
+        """Clean up after cancelled upload"""
+        print("(cleanup_upload) Cleaning up cancelled upload")
+        # Destroy loading elements on main thread
+        self.app.after(0, lambda: self._destroy_loading_elements())
+        # Return to main menu
+        self.app.after(100, lambda: self.process_picture())
+        
+    def _destroy_loading_elements(self):
+        """Destroy loading UI elements on main thread"""
+        if hasattr(self, 'loading_container'):
+            try:
+                self.loading_container.destroy()
+            except:
+                pass
+        if hasattr(self, 'loading_text'):
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'cancel_button'):
+            try:
+                self.cancel_button.destroy()
+            except:
+                pass
+    
+    def show_qr_code(self, url, folder_name):
+        """Display QR code with the Google Drive folder link"""
+        print(f"(show_qr_code) Showing QR code for {folder_name} with URL: {url}")
+        
+        # Loading text/container already destroyed by _destroy_loading_elements
+        
+        # Hide the preview picture temporarily
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.hide()
+        
+        # Check if we have a valid URL
+        if not url.startswith('http'):
+            # Show error message instead of QR code
+            self.error_text = Text(self.preview_area,
+                                 text=f"❌ Failed to generate shareable link\n\nFiles uploaded to:\n{folder_name}\n\nPlease check Google Drive manually",
+                                 color="white",
+                                 size=14,
+                                 grid=[2, 1])
+            
+            self.error_button = PushButton(self.preview_area,
+                                         text="OK",
+                                         command=self.close_qr_display,
+                                         grid=[2, 2],
+                                         width=10,
+                                         height=2)
+            self.error_button.text_color = "white"
+            self.error_button.bg = "#ff0000"
+            
+            self.app.update()
+            return
+        
+        # Create QR code
+        qr = qrcode.QRCode(
+            version=1,
+            error_correction=qrcode.constants.ERROR_CORRECT_L,
+            box_size=10,
+            border=4,
+        )
+        qr.add_data(url)
+        qr.make(fit=True)
+        
+        # Create QR code image
+        qr_img = qr.make_image(fill_color="black", back_color="white")
+        qr_path = os.path.join(self.pic_dir, "qrcode.png")
+        qr_img.save(qr_path)
+        
+        # Create a container for the QR code and info side by side
+        self.qr_container = Box(self.preview_area, layout="grid", grid=[2, 1])
+        
+        # Display QR code on the left
+        self.qr_picture = Picture(self.qr_container, 
+                                 image=qr_path, 
+                                 width=250, 
+                                 height=250, 
+                                 grid=[0, 0])
+        
+        # Create a box for text and button in the middle
+        self.qr_info_box = Box(self.qr_container, layout="grid", grid=[1, 0])
+        
+        # Add informative text with countdown
+        self.qr_info_text = Text(self.qr_info_box,
+                                text=f"📱 Scan to download\nyour GIF & MP4\n\nFolder:\n{folder_name}\n\nContains:\n{self.filename}.gif\n{self.filename}.mp4\n\nAuto-closing in\n60 seconds...",
+                                color="white",
+                                size=12,
+                                grid=[0, 0])
+        
+        # Display the GIF on the right
+        if hasattr(self, 'gif_path') and os.path.exists(self.gif_path):
+            self.qr_gif_picture = Picture(self.qr_container, 
+                                         image=self.gif_path, 
+                                         width=200, 
+                                         height=200, 
+                                         grid=[2, 0])
+        
+        # Add some spacing
+        spacer = Text(self.qr_info_box, text="", grid=[0, 1], height=1)
+        
+        # Add escape button
+        self.qr_escape_button = PushButton(self.qr_info_box,
+                                          text="Close Now",
+                                          command=self.close_qr_display,
+                                          grid=[0, 2],
+                                          width=15,
+                                          height=2)
+        self.qr_escape_button.text_color = "white"
+        self.qr_escape_button.bg = "#00b4aa"
+        
+        self.app.update()
+        
+        # Wait for user to close QR display or timeout after 60 seconds
+        self.showing_qr = True
+        self.qr_start_time = time.time()
+        self.qr_timeout = 60  # seconds
+        
+        while self.showing_qr:
+            elapsed = time.time() - self.qr_start_time
+            remaining = self.qr_timeout - elapsed
+            
+            if remaining <= 0:
+                # Auto close after timeout
+                self.close_qr_display()
+                print("Closing due to no more remaining time")
+                break
+                
+            # Update countdown
+            try:
+                if hasattr(self, 'qr_info_text') and self.qr_info_text:
+                    self.qr_info_text.value = f"📱 Scan to download\nyour GIF & MP4\n\nFolder:\n{folder_name}\n\nContains:\n{self.filename}.gif\n{self.filename}.mp4\n\nAuto-closing in\n{int(remaining)} seconds..."
+                    self.app.update()
+            except Exception as e:
+                print(f"(show_qr_code) Error updating countdown: {e}")
+                
+            time.sleep(0.5)  # Update every half second
+    
+    def close_error_display(self):
+        """Close error display and clean up"""
+        if hasattr(self, 'loading_container'):
+            try:
+                self.loading_container.destroy()
+            except:
+                pass
+        elif hasattr(self, 'loading_text'):
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'error_button'):
+            try:
+                self.error_button.destroy()
+            except:
+                pass
+    
+    def close_qr_display(self):
+        """Close QR code display and return to normal flow"""
+        print("(close_qr_display) Closing QR code display")
+        
+        self.showing_qr = False
+        
+        # Clean up QR display elements
+        if hasattr(self, 'qr_container'):
+            try:
+                self.qr_container.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_picture'):
+            try:
+                self.qr_picture.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_info_box'):
+            try:
+                self.qr_info_box.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_info_text'):
+            try:
+                self.qr_info_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_escape_button'):
+            try:
+                self.qr_escape_button.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_gif_picture'):
+            try:
+                self.qr_gif_picture.destroy()
+            except:
+                pass
+        
+        # Clean up error display elements if they exist
+        if hasattr(self, 'error_text'):
+            try:
+                self.error_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'error_button'):
+            try:
+                self.error_button.destroy()
+            except:
+                pass
+        
+        # Show preview picture again
+        if hasattr(self, 'preview_picture'):
+            self.preview_picture.show()
+        
+        # Clean up MP4 upload elements
+        try:
+            if hasattr(self, 'button_box') and self.button_box:
+                self.button_box.destroy()
+                self.button_box = None
+        except Exception as e:
+            print(f"(close_qr_display) Error destroying button_box: {e}")
+            
+        self.waiting_for_mp4_decision = False
+        
+        # Restore camera preview now that QR is closed
+        self.interrupt = False
     
     def process_picture(self):
         subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
@@ -2594,19 +3305,53 @@ class PIMSLO(threading.Thread):
                 # show the newly created GIF on the screen
                 self.preview_picture.image = self.gif_path
 
-                start_time = time.time()
-
-                if self.internet_status is False:
-                    print("(process_picture) Auto Upload is OFF, showing the GIF")
-                    while time.time() - start_time < 4:
-                        # self.preview_area.show()
-                        # sleep for a short time to prevent high CPU usage
-                        time.sleep(0.15)
+                # Add MP4 + Upload button if WiFi is available
+                if self.internet_status is True and self.wifi_status is True:
+                    # Create a box to hold the buttons to the left of the GIF
+                    self.button_box = Box(self.preview_area, layout="grid", grid=[1, 1])
+                    
+                    # Add informative text
+                    self.info_text = Text(self.button_box, 
+                                         text="Share?", 
+                                         color="white", 
+                                         size=12, 
+                                         grid=[0, 0])
+                    
+                    self.mp4_upload_button = PushButton(
+                        self.button_box, 
+                        text="📤 MP4\n+ Upload", 
+                        command=self.mp4_upload_process,
+                        grid=[0, 1],
+                        width=12,
+                        height=3
+                    )
+                    self.mp4_upload_button.text_color = "white"
+                    self.mp4_upload_button.bg = "#00b4aa"
+                    self.mp4_upload_button.text_size = 14
+                    
+                    # Add Skip button to continue without MP4 upload
+                    self.skip_button = PushButton(
+                        self.button_box,
+                        text="Skip →",
+                        command=self.skip_mp4_upload,
+                        grid=[0, 2],
+                        width=12,
+                        height=2
+                    )
+                    self.skip_button.text_color = "black"
+                    self.skip_button.bg = "#f0f0f0"
+                    self.skip_button.text_size = 12
+                    
+                    # Wait for user interaction
+                    self.waiting_for_mp4_decision = True
+                    while self.waiting_for_mp4_decision:
+                        time.sleep(0.1)
+                        self.app.update()
                 else:
-                    print("(process_picture) Auto Upload is ON and we have internet")
-                    while time.time() - start_time < 2:
-                        # self.preview_area.show()
-                        # sleep for a short time to prevent high CPU usage
+                    # Original behavior for no WiFi
+                    start_time = time.time()
+                    print("(process_picture) No WiFi, showing the GIF for 4 seconds")
+                    while time.time() - start_time < 4:
                         time.sleep(0.15)
 
                 break  # Exit the loop if the task is successful
@@ -2629,8 +3374,38 @@ class PIMSLO(threading.Thread):
             self.return_to_main_window()
             return
 
-        # Check if auto-upload is enabled
-        if config["auto_upload"] == "ON" and self.internet_status is True:
+        # Clean up any MP4 upload UI elements that might still exist
+        try:
+            if hasattr(self, 'button_box') and self.button_box:
+                self.button_box.destroy()
+                self.button_box = None
+        except Exception as e:
+            print(f"(process_picture) Error destroying button_box: {e}")
+            
+        if hasattr(self, 'mp4_upload_button'):
+            try:
+                self.mp4_upload_button.destroy()
+            except:
+                pass
+        if hasattr(self, 'skip_button'):
+            try:
+                self.skip_button.destroy()
+            except:
+                pass
+        if hasattr(self, 'info_text'):
+            try:
+                self.info_text.destroy()
+            except:
+                pass
+        if hasattr(self, 'loading_text'):
+            try:
+                self.loading_text.destroy()
+            except:
+                pass
+
+        # Check if auto-upload is enabled (original GIF upload behavior)
+        # Also check if user clicked Skip button
+        if config["auto_upload"] == "ON" and self.internet_status is True and not hasattr(self, 'mp4_was_uploaded') and not hasattr(self, 'skip_all_uploads'):
             # Create a new thread for uploading the GIF
             upload_thread = threading.Thread(
                 target=self.upload_to_google_drive)
@@ -2638,14 +3413,28 @@ class PIMSLO(threading.Thread):
             # Wait for the upload thread to complete
             upload_thread.join()
 
-        # cleanup old files and setup new directories
-        print("(process_picture)Cleanup and return to main menu")
+        # cleanup old files and setup new directories before waiting
+        print("(process_picture)Cleanup files")
         if (bool(config["raws"]) == False):
             self.cleanup()
         self.led_off()
         step_text.hide()
+        
+        # Wait for QR code display to finish if it's showing
+        if hasattr(self, 'showing_qr') and self.showing_qr:
+            print("(process_picture) Waiting for QR code display to finish...")
+            while self.showing_qr:
+                time.sleep(0.1)
+                self.app.update()  # Keep GUI responsive
+        
+        # Only hide preview and return to main window after QR code is done
+        print("(process_picture) Returning to main menu")
         self.preview_picture.hide()
         self.return_to_main_window()
+        
+        # Reset the mp4_was_uploaded flag
+        if hasattr(self, 'mp4_was_uploaded'):
+            delattr(self, 'mp4_was_uploaded')
 
     def crop_and_save_image(self, image_path, image_index, total_images=4):
         parralax_strength_mapping = {
@@ -2730,7 +3519,9 @@ class PIMSLO(threading.Thread):
         self.wifi_status_button.show()
         self.hide_clearbtn()
         self.show_buttons()
-        self.interrupt = False
+        # Only restore camera preview if we're not showing QR code
+        if not (hasattr(self, 'showing_qr') and self.showing_qr):
+            self.interrupt = False
 
 if __name__ == '__main__':
     try:

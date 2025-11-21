@@ -1,1 +1,4 @@
 rclone.conf
+core
+todo.txt
+__pycache__/
