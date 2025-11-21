@@ -188,51 +188,103 @@ class PIMSLO(threading.Thread):
             print(" Loading Config File")
             pimslo_config = read_file(PIMSLO_CONFIG_FILE)
             print("pimslo_config : ", pimslo_config)
-            if(pimslo_config != config):
-                    print("Config File is different from default")
-                    if(pimslo_config["parralax_strength"] != config["parralax_strength"]):
-                        if pimslo_config['parralax_strength'] == 'None' or pimslo_config['parralax_strength'] == 'Low'  or pimslo_config['parralax_strength'] == 'Normal'  or pimslo_config['parralax_strength'] == 'High':
-                            config["parralax_strength"] = pimslo_config["parralax_strength"]
-                        else:
-                            print("Config parralax_strength is not set to a valid parralax_strength ratio")
-                    if(pimslo_config["format"] != config["format"]):
-                        if pimslo_config['format'] == 'gif' or pimslo_config['format'] == 'mp4':
-                            config["format"] = pimslo_config["format"]
-                        else:
-                            print("Config format is not set to gif or mp4")
-                    if (pimslo_config["resolution"] != config["resolution"]):
-                        if pimslo_config["resolution"] == [1920,1080] or pimslo_config["resolution"] ==  [1280,720]:
-                            config["resolution"] = pimslo_config["resolution"]
-                        else:
-                            print(
-                                "Config Resolution is not set to 720p, 1080p, 2.7k or 4k")
-                    if int(pimslo_config['gif_framerate']) > 0 and int(pimslo_config['gif_framerate']) <= 30:
-                        config["gif_framerate"] = pimslo_config["gif_framerate"]
+            
+            # If config file is empty or corrupted, use defaults
+            if not pimslo_config:
+                print("Config file is empty or corrupted, using defaults")
+                config = default_config.copy()
+                save_file(PIMSLO_CONFIG_FILE, config)
+            else:
+                # Merge loaded config with defaults (defaults fill in missing keys)
+                for key in default_config:
+                    if key not in pimslo_config:
+                        print(f"Missing key '{key}' in config, using default value: {default_config[key]}")
+                        pimslo_config[key] = default_config[key]
+                
+                # Save the updated config with missing keys filled in
+                save_file(PIMSLO_CONFIG_FILE, pimslo_config)
+                
+                # Initialize config from pimslo_config
+                config = pimslo_config.copy()
+                
+                # Now validate and update config values
+                print("Validating config values")
+                
+                # Validate parralax_strength
+                if pimslo_config.get("parralax_strength") and pimslo_config["parralax_strength"] in ['None', 'Low', 'Normal', 'High']:
+                    config["parralax_strength"] = pimslo_config["parralax_strength"]
+                else:
+                    print(f"Invalid parralax_strength '{pimslo_config.get('parralax_strength')}', using default")
+                
+                # Validate format
+                if pimslo_config.get("format") and pimslo_config["format"] in ['gif', 'mp4']:
+                    config["format"] = pimslo_config["format"]
+                else:
+                    print(f"Invalid format '{pimslo_config.get('format')}', using default")
+                
+                # Validate resolution
+                if pimslo_config.get("resolution") and pimslo_config["resolution"] in [[1920,1080], [1280,720]]:
+                    config["resolution"] = pimslo_config["resolution"]
+                else:
+                    print(f"Invalid resolution '{pimslo_config.get('resolution')}', using default")
+                
+                # Validate gif_framerate
+                try:
+                    gif_fps = int(pimslo_config.get('gif_framerate', 0))
+                    if 0 < gif_fps <= 30:
+                        config["gif_framerate"] = gif_fps
                     else:
-                        print("Config gif_framerate is not set to a number over 1 and below 30")
-                    if int(pimslo_config['vid_framerate']) > 0 and int(pimslo_config['vid_framerate']) <= 30:
-                        config["vid_framerate"] = pimslo_config["vid_framerate"]
+                        print(f"Invalid gif_framerate {gif_fps}, using default")
+                except:
+                    print("Invalid gif_framerate format, using default")
+                
+                # Validate vid_framerate
+                try:
+                    vid_fps = int(pimslo_config.get('vid_framerate', 0))
+                    if 0 < vid_fps <= 30:
+                        config["vid_framerate"] = vid_fps
                     else:
-                        print(
-                            "Config vid_framerate is not set to a number over 1 and below 30")
-                    if int(pimslo_config['photo_number']) > 0 and int(pimslo_config['photo_number']) <= 1000000:
-                        config["photo_number"] = pimslo_config["photo_number"]
+                        print(f"Invalid vid_framerate {vid_fps}, using default")
+                except:
+                    print("Invalid vid_framerate format, using default")
+                
+                # Validate photo_number
+                try:
+                    photo_num = int(pimslo_config.get('photo_number', 0))
+                    if 0 < photo_num <= 1000000:
+                        config["photo_number"] = photo_num
                     else:
-                        print(
-                            "Config photo_number is not set to a number over 1 and below 1000000")
-                    if int(pimslo_config['loop_count']) > 0 and int(pimslo_config['loop_count']) <= 30:
-                        config["loop_count"] = pimslo_config["loop_count"]
+                        print(f"Invalid photo_number {photo_num}, using default")
+                except:
+                    print("Invalid photo_number format, using default")
+                
+                # Validate loop_count (0 is valid for infinite loop)
+                try:
+                    loop_cnt = int(pimslo_config.get('loop_count', -1))
+                    if 0 <= loop_cnt <= 30:
+                        config["loop_count"] = loop_cnt
                     else:
-                        print(
-                            "Config gif_framerate is not set to a number over 1 and below 30")
-                    print("Default Variables have been updated")
+                        print(f"Invalid loop_count {loop_cnt}, using default")
+                except:
+                    print("Invalid loop_count format, using default")
+                
+                # Validate raws (boolean)
+                if isinstance(pimslo_config.get('raws'), bool):
+                    config["raws"] = pimslo_config["raws"]
+                else:
+                    print(f"Invalid raws value '{pimslo_config.get('raws')}', using default")
+                
+                # Validate auto_upload
+                if pimslo_config.get("auto_upload") and pimslo_config["auto_upload"] in ['ON', 'OFF']:
+                    config["auto_upload"] = pimslo_config["auto_upload"]
+                else:
+                    print(f"Invalid auto_upload '{pimslo_config.get('auto_upload')}', using default")
+                
+                print("Config validation completed")
         else:
-            config["parralax_strength"] = 'Normal'
-            config["resolution"] = [1920,1080]
-            config["format"] = 'gif'
-            config["vid_framerate"] = 15
-            config["gif_framerate"] = 4
-            config["loop_count"] = 8
+            # No config file exists, create one with defaults
+            print("No config file found, creating with defaults")
+            save_file(PIMSLO_CONFIG_FILE, default_config)
         
         self.hostname = get_hostname()
         self.recording = False
@@ -344,22 +396,17 @@ class PIMSLO(threading.Thread):
     def reset_config(self):
         # Reset the current active config
         pimslo_config = read_file(PIMSLO_CONFIG_FILE)
-        pimslo_config['loop_count'] = default_config['loop_count']
-        pimslo_config['vid_framerate'] = default_config['vid_framerate']
-        pimslo_config['gif_framerate'] = default_config['gif_framerate']
-        pimslo_config['resolution'] = default_config['resolution']
-        pimslo_config['format'] = default_config['format']
-        pimslo_config['parralax_strength'] = default_config['parralax_strength']
-        pimslo_config['photo_number'] = default_config['photo_number']
+        # If config is empty or corrupted, start with defaults
+        if not pimslo_config:
+            pimslo_config = default_config.copy()
+        
+        # Reset all config values to defaults
+        for key in default_config:
+            pimslo_config[key] = default_config[key]
         
         # Reset the local config
-        config['loop_count'] = default_config['loop_count']
-        config['vid_framerate'] = default_config['vid_framerate']
-        config['gif_framerate'] = default_config['gif_framerate']
-        config['resolution'] = default_config['resolution']
-        config['format'] = default_config['format']
-        config['parralax_strength'] = default_config['parralax_strength']
-        config['photo_number'] = default_config['photo_number']
+        for key in default_config:
+            config[key] = default_config[key]
 
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
@@ -2723,6 +2770,8 @@ class PIMSLO(threading.Thread):
         """Skip MP4 creation and upload"""
         print("(skip_mp4_upload) User skipped MP4 upload")
         self.waiting_for_mp4_decision = False
+        # Set flag to skip GIF upload too
+        self.skip_all_uploads = True
         # Don't destroy here - let the main cleanup handle it
     
     def mp4_upload_process(self):
@@ -2775,11 +2824,26 @@ class PIMSLO(threading.Thread):
             # Create MP4 using the same pattern as GIF
             self.mp4_path = os.path.join(self.video_final_dir, f"{self.filename}.mp4")
             
-            # Use the same input.txt file that was created for the GIF
-            input_txt_path = os.path.join(self.pic_dir, "input.txt")
+            # Create a longer pattern for MP4 (6 seconds minimum)
+            mp4_input_txt_path = os.path.join(self.pic_dir, "mp4_input.txt")
+            target_seconds = 6
+            fps = config["gif_framerate"]
+            frames_per_loop = 6  # 1->2->3->4->3->2
+            loops_needed = max(1, (target_seconds * fps) // frames_per_loop)
+            
+            print(f"(mp4_upload_process) Creating MP4 with {loops_needed} loops ({loops_needed * frames_per_loop} frames) at {fps} fps for ~{(loops_needed * frames_per_loop) / fps:.1f} seconds")
+            
+            with open(mp4_input_txt_path, "w") as f:
+                for _ in range(loops_needed):
+                    # Forward: 1->2->3->4
+                    for i in range(1, 5):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+                    # Backward: 3->2
+                    for i in range(3, 0, -1):
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
             
             # Build ffmpeg command - simpler version that should work
-            mp4_command = f'ffmpeg -hide_banner -loglevel error -y -r {config["gif_framerate"]} -f concat -safe 0 -i "{input_txt_path}" -c:v libx264 -pix_fmt yuv420p -vf "fps={config["gif_framerate"]}" "{self.mp4_path}"'
+            mp4_command = f'ffmpeg -hide_banner -loglevel error -y -r {config["gif_framerate"]} -f concat -safe 0 -i "{mp4_input_txt_path}" -c:v libx264 -pix_fmt yuv420p -vf "fps={config["gif_framerate"]}" "{self.mp4_path}"'
             
             print(f"(mp4_upload_process) MP4 command: {mp4_command}")
             
@@ -3029,7 +3093,7 @@ class PIMSLO(threading.Thread):
                                  height=250, 
                                  grid=[0, 0])
         
-        # Create a box for text and button on the right
+        # Create a box for text and button in the middle
         self.qr_info_box = Box(self.qr_container, layout="grid", grid=[1, 0])
         
         # Add informative text with countdown
@@ -3038,6 +3102,14 @@ class PIMSLO(threading.Thread):
                                 color="white",
                                 size=12,
                                 grid=[0, 0])
+        
+        # Display the GIF on the right
+        if hasattr(self, 'gif_path') and os.path.exists(self.gif_path):
+            self.qr_gif_picture = Picture(self.qr_container, 
+                                         image=self.gif_path, 
+                                         width=200, 
+                                         height=200, 
+                                         grid=[2, 0])
         
         # Add some spacing
         spacer = Text(self.qr_info_box, text="", grid=[0, 1], height=1)
@@ -3127,6 +3199,11 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'qr_escape_button'):
             try:
                 self.qr_escape_button.destroy()
+            except:
+                pass
+        if hasattr(self, 'qr_gif_picture'):
+            try:
+                self.qr_gif_picture.destroy()
             except:
                 pass
         
@@ -3235,7 +3312,7 @@ class PIMSLO(threading.Thread):
                     
                     # Add informative text
                     self.info_text = Text(self.button_box, 
-                                         text="Share with\nconference\nattendees?", 
+                                         text="Share?", 
                                          color="white", 
                                          size=12, 
                                          grid=[0, 0])
@@ -3327,7 +3404,8 @@ class PIMSLO(threading.Thread):
                 pass
 
         # Check if auto-upload is enabled (original GIF upload behavior)
-        if config["auto_upload"] == "ON" and self.internet_status is True and not hasattr(self, 'mp4_was_uploaded'):
+        # Also check if user clicked Skip button
+        if config["auto_upload"] == "ON" and self.internet_status is True and not hasattr(self, 'mp4_was_uploaded') and not hasattr(self, 'skip_all_uploads'):
             # Create a new thread for uploading the GIF
             upload_thread = threading.Thread(
                 target=self.upload_to_google_drive)
