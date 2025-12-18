@@ -1321,7 +1321,7 @@ class PIMSLO(threading.Thread):
         Text(self.wifi_window, color="white", grid=[
             0, 4], text="USER: admin", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 5], text="PW: secret", size=15)
+            0, 5], text="PW: pimslo123", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 6], text="3.Plug in Wifi Adapter \nto Connect to the Internet", size=15)
 
