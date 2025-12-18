@@ -826,7 +826,7 @@ class PIMSLO(threading.Thread):
         for file in self.files:
             try:
                 # GIF files are assumed to be valid
-                valid_files.append(file)
+                valid_files.append(file.split(".")[0])
             except Exception as e:
                 print(f"(gallery_btn_function) Error processing {file}: {e}")
                 # Skip this file
@@ -840,7 +840,9 @@ class PIMSLO(threading.Thread):
         self.loading_box.hide()
         self.app.update()
         
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
+        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, 
+        command=self.show_preview
+        )
         self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
@@ -1208,7 +1210,7 @@ class PIMSLO(threading.Thread):
         # Navigate to the next file in the list, skipping 'skip_count' files
         if hasattr(self, 'file_listbox') and self.file_listbox.items:
             self.current_file_index = (self.current_file_index + skip_count) % len(self.file_listbox.items)
-            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
                 self.next_file()
             else:
@@ -1220,7 +1222,7 @@ class PIMSLO(threading.Thread):
         # Navigate to the previous file in the list, skipping 'skip_count' files
         if hasattr(self, 'file_listbox') and self.file_listbox.items:
             self.current_file_index = (self.current_file_index - skip_count) % len(self.file_listbox.items)
-            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(previous_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
                 self.previous_file(skip_count)
             else:
@@ -1262,9 +1264,9 @@ class PIMSLO(threading.Thread):
             return
     
     def show_preview(self, file_name):
-        base_name = os.path.splitext(file_name)[0]
-        png_preview = os.path.join(self.video_final_dir, base_name + ".png")
-        gif_preview = os.path.join(self.video_final_dir, base_name + ".gif")
+        # base_name = os.path.splitext(file_name)[0]
+        png_preview = os.path.join(self.video_final_dir, file_name + ".png")
+        gif_preview = os.path.join(self.video_final_dir, file_name + ".gif")
 
 
         # Destroy existing preview, if it exists
