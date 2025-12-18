@@ -1198,6 +1198,7 @@ class PIMSLO(threading.Thread):
                 
                 if self.current_file_index > 0:
                     self.current_file_index -= 1
+                    self.previous_file()
                     
                 print(f"(delete_file) Successfully deleted {self.file_listbox.value}")
             except Exception as e:
