@@ -783,7 +783,7 @@ class PIMSLO(threading.Thread):
             self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
                                     5, 1], width=12, height=2)
             
-            self.gallery_title = PushButton(self.side_buttons, text="PIMSLO", grid=[
+            self.gallery_title = PushButton(self.side_buttons, text="Gallery", grid=[
                                     1, 0], width=10, height=2)
             self.gallery_title.text_color = "white"
 
