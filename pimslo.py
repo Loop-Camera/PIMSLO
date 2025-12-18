@@ -783,21 +783,26 @@ class PIMSLO(threading.Thread):
             self.clear_btn_5 = PushButton(self.top_menu, text="", grid=[
                                     5, 1], width=12, height=2)
             
-            self.gallery_title = PushButton(self.side_buttons, text="Gallery", grid=[
+            self.gallery_title = PushButton(self.side_buttons, text="Nothing", grid=[
                                     1, 0], width=10, height=2)
             self.gallery_title.text_color = "white"
+
             self.previous_btn = PushButton(self.side_buttons, text="Previous", grid=[
                 1, 1], width=10, height=2, command=self.previous_file)
             self.previous_btn.text_color = "white"
+
             self.next_btn = PushButton(self.side_buttons, text="Next", grid=[
                 1, 2], width=10, height=2, command=self.next_file)
             self.next_btn.text_color = "white"
+
             self.delete_btn = PushButton(self.side_buttons, text="Delete", grid=[
                 1, 3], width=10, height=2, command=self.delete_file)
             self.delete_btn.text_color = "white"
+
             self.delete_all_btn = PushButton(self.side_buttons, text="Delete All", grid=[
                                     1, 4], width=10, height=2, command=self.confirm_delete)
             self.delete_all_btn.text_color = "white"
+
             self.close_gallery_btn = PushButton(self.side_buttons, text=" X ", grid=[
                 1, 5], width=10, height=2, command=self.close_gallery)
             self.close_gallery_btn.text_color = "white"
@@ -809,7 +814,7 @@ class PIMSLO(threading.Thread):
         self.loading_text.text_color = "white"
         
         # List only .mp4 and .gif files in the directory
-        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
+        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.gif'))]
         # Sort the files in descending order based on the extracted number
         self.files.sort(key=extract_number, reverse=True)
         
@@ -820,33 +825,8 @@ class PIMSLO(threading.Thread):
         
         for file in self.files:
             try:
-                if file.endswith(".mp4"):
-                    video_path = os.path.join(self.video_final_dir, file)
-                    preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
-                    
-                    # Only generate if preview doesn't exist
-                    if not os.path.exists(preview_path):
-                        cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-                        result = subprocess.run(cmd_duration, capture_output=True, text=True)
-                        
-                        if result.returncode == 0 and result.stdout.strip():
-                            duration = float(result.stdout.strip())
-                            
-                            # Calculate midpoint
-                            midpoint = duration / 2
-                            print(f"(gallery_btn_function) Generating preview for {file} at midpoint: {midpoint}")
-                            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video_path, "-vframes", "1", preview_path], check=True)
-                            valid_files.append(file)
-                        else:
-                            print(f"(gallery_btn_function) Skipping corrupted MP4: {file}")
-                            # Optionally, remove the corrupted file
-                            # os.remove(video_path)
-                    else:
-                        # File has a preview, so it's likely valid
-                        valid_files.append(file)
-                else:
-                    # GIF files are assumed to be valid
-                    valid_files.append(file)
+                # GIF files are assumed to be valid
+                valid_files.append(file)
             except Exception as e:
                 print(f"(gallery_btn_function) Error processing {file}: {e}")
                 # Skip this file
@@ -1186,13 +1166,32 @@ class PIMSLO(threading.Thread):
         # Delete the selected file and update the list
         if self.file_listbox.value:
             try:
+                # Assumes file is a gif
                 file_path = os.path.join(self.video_final_dir, self.file_listbox.value)
                 
                 # Also delete the preview PNG if it exists
                 preview_path = os.path.splitext(file_path)[0] + ".png"
                 if os.path.exists(preview_path):
                     os.remove(preview_path)
-                    
+
+                # delete the mp4 version if it exists
+                mp4_path = os.path.splitext(file_path)[0] + ".mp4"
+                if os.path.exists(mp4_path):
+                    os.remove(mp4_path)
+                
+
+                # clean up the folder with the filename in /home/pi/Pictures/raw/ 
+                filename = os.path.splitext(self.file_listbox.value)[0]
+
+                raw_folder = os.path.join("/home/pi/Pictures/raw", filename)
+                if os.path.exists(raw_folder):
+                    shutil.rmtree(raw_folder)
+
+                # clean up the folder with the filename in /home/pi/Pictures/originals/
+                originals_folder = os.path.join("/home/pi/Pictures/originals", filename)
+                if os.path.exists(originals_folder):
+                    shutil.rmtree(originals_folder)
+
                 # Delete the main file
                 os.remove(file_path)
                 self.file_listbox.remove(self.file_listbox.value)
@@ -1265,6 +1264,7 @@ class PIMSLO(threading.Thread):
         base_name = os.path.splitext(file_name)[0]
         png_preview = os.path.join(self.video_final_dir, base_name + ".png")
         gif_preview = os.path.join(self.video_final_dir, base_name + ".gif")
+
 
         # Destroy existing preview, if it exists
         if hasattr(self, 'preview_picture'):
