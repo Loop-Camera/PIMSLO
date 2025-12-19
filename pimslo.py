@@ -1165,6 +1165,8 @@ class PIMSLO(threading.Thread):
         self.app.update()
 
     def delete_file(self):
+        if not yesno("Confirm Delete", "Are you sure you want to delete this file?"):
+            return
         # Delete the selected file and update the list
         if self.file_listbox.value:
             try:
@@ -1184,6 +1186,7 @@ class PIMSLO(threading.Thread):
 
                 # clean up the folder with the filename in /home/pi/Pictures/raw/ 
                 filename = os.path.splitext(self.file_listbox.value)[0]
+                print(f"(delete_file) filename: {filename}")
 
                 raw_folder = os.path.join("/home/pi/Pictures/raw", filename)
                 if os.path.exists(raw_folder):
@@ -1195,7 +1198,7 @@ class PIMSLO(threading.Thread):
                     shutil.rmtree(originals_folder)
 
                 # Delete the main file
-                os.remove(file_path)
+                os.remove(file_path + ".gif")
                 self.file_listbox.remove(self.file_listbox.value)
                 
                 if self.current_file_index > 0:
@@ -1324,7 +1327,7 @@ class PIMSLO(threading.Thread):
         Text(self.wifi_window, color="white", grid=[
             0, 4], text="USER: admin", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 5], text="PW: pimslo123", size=15)
+            0, 5], text="PW: pimslo", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 6], text="3.Plug in Wifi Adapter \nto Connect to the Internet", size=15)
 
