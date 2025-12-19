@@ -1176,29 +1176,40 @@ class PIMSLO(threading.Thread):
                 # Also delete the preview PNG if it exists
                 preview_path = os.path.splitext(file_path)[0] + ".png"
                 if os.path.exists(preview_path):
+                    print(f"(delete_file) deleting PREVIEW PNG file: {preview_path}")
                     os.remove(preview_path)
 
                 # delete the mp4 version if it exists
                 mp4_path = os.path.splitext(file_path)[0] + ".mp4"
                 if os.path.exists(mp4_path):
+                    print(f"(delete_file) deleting MP4 file: {mp4_path}")
                     os.remove(mp4_path)
                 
 
                 # clean up the folder with the filename in /home/pi/Pictures/raw/ 
                 filename = os.path.splitext(self.file_listbox.value)[0]
-                print(f"(delete_file) filename: {filename}")
+                print(f"(delete_file) file folder name: {filename}")
 
                 raw_folder = os.path.join("/home/pi/Pictures/raw", filename)
                 if os.path.exists(raw_folder):
+                    print(f"(delete_file) deleting PICTURE raw folder: {raw_folder}")
                     shutil.rmtree(raw_folder)
 
                 # clean up the folder with the filename in /home/pi/Pictures/originals/
                 originals_folder = os.path.join("/home/pi/Pictures/originals", filename)
                 if os.path.exists(originals_folder):
+                    print(f"(delete_file) deleting PICTURE originals folder: {originals_folder}")
                     shutil.rmtree(originals_folder)
+
+                # clean up the folder with the filename in /home/pi/Videos/raw/
+                video_raw_folder = os.path.join("/home/pi/Videos/raw", filename)
+                if os.path.exists(video_raw_folder):
+                    print(f"(delete_file) deleting VIDEO raw folder: {video_raw_folder}")
+                    shutil.rmtree(video_raw_folder)
 
                 # Delete the main file
                 os.remove(file_path + ".gif")
+                print(f"(delete_file) deleting GIF file: {file_path + '.gif'}")
                 self.file_listbox.remove(self.file_listbox.value)
                 
                 if self.current_file_index > 0:
