@@ -2,3 +2,5 @@ rclone.conf
 core
 todo.txt
 __pycache__/
+.vscode/
+*.code-workspace

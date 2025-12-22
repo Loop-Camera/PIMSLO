@@ -796,18 +796,23 @@ class PIMSLO(threading.Thread):
             self.gallery_title = PushButton(self.side_buttons, text="Gallery", grid=[
                                     1, 0], width=10, height=2)
             self.gallery_title.text_color = "white"
+
             self.previous_btn = PushButton(self.side_buttons, text="Previous", grid=[
                 1, 1], width=10, height=2, command=self.previous_file)
             self.previous_btn.text_color = "white"
+
             self.next_btn = PushButton(self.side_buttons, text="Next", grid=[
                 1, 2], width=10, height=2, command=self.next_file)
             self.next_btn.text_color = "white"
+
             self.delete_btn = PushButton(self.side_buttons, text="Delete", grid=[
                 1, 3], width=10, height=2, command=self.delete_file)
             self.delete_btn.text_color = "white"
+
             self.delete_all_btn = PushButton(self.side_buttons, text="Delete All", grid=[
                                     1, 4], width=10, height=2, command=self.confirm_delete)
             self.delete_all_btn.text_color = "white"
+
             self.close_gallery_btn = PushButton(self.side_buttons, text=" X ", grid=[
                 1, 5], width=10, height=2, command=self.close_gallery)
             self.close_gallery_btn.text_color = "white"
@@ -819,7 +824,7 @@ class PIMSLO(threading.Thread):
         self.loading_text.text_color = "white"
         
         # List only .mp4 and .gif files in the directory
-        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.mp4', '.gif'))]
+        self.files = [f for f in os.listdir(self.video_final_dir) if os.path.isfile(os.path.join(self.video_final_dir, f)) and f.lower().endswith(('.gif'))]
         # Sort the files in descending order based on the extracted number
         self.files.sort(key=extract_number, reverse=True)
         
@@ -830,33 +835,8 @@ class PIMSLO(threading.Thread):
         
         for file in self.files:
             try:
-                if file.endswith(".mp4"):
-                    video_path = os.path.join(self.video_final_dir, file)
-                    preview_path = os.path.join(self.video_final_dir, os.path.splitext(file)[0] + ".png")
-                    
-                    # Only generate if preview doesn't exist
-                    if not os.path.exists(preview_path):
-                        cmd_duration = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-                        result = subprocess.run(cmd_duration, capture_output=True, text=True)
-                        
-                        if result.returncode == 0 and result.stdout.strip():
-                            duration = float(result.stdout.strip())
-                            
-                            # Calculate midpoint
-                            midpoint = duration / 2
-                            print(f"(gallery_btn_function) Generating preview for {file} at midpoint: {midpoint}")
-                            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video_path, "-vframes", "1", preview_path], check=True)
-                            valid_files.append(file)
-                        else:
-                            print(f"(gallery_btn_function) Skipping corrupted MP4: {file}")
-                            # Optionally, remove the corrupted file
-                            # os.remove(video_path)
-                    else:
-                        # File has a preview, so it's likely valid
-                        valid_files.append(file)
-                else:
-                    # GIF files are assumed to be valid
-                    valid_files.append(file)
+                # GIF files are assumed to be valid
+                valid_files.append(file.split(".")[0])
             except Exception as e:
                 print(f"(gallery_btn_function) Error processing {file}: {e}")
                 # Skip this file
@@ -870,7 +850,9 @@ class PIMSLO(threading.Thread):
         self.loading_box.hide()
         self.app.update()
         
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, command=self.show_preview)
+        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, 
+        command=self.show_preview
+        )
         self.file_listbox.text_color = "white"
         
         # Set the value of file_listbox to the first file
@@ -1193,22 +1175,56 @@ class PIMSLO(threading.Thread):
         self.app.update()
 
     def delete_file(self):
+        if not yesno("Confirm Delete", "Are you sure you want to delete this file?"):
+            return
         # Delete the selected file and update the list
         if self.file_listbox.value:
             try:
+                # Assumes file is a gif
                 file_path = os.path.join(self.video_final_dir, self.file_listbox.value)
                 
                 # Also delete the preview PNG if it exists
                 preview_path = os.path.splitext(file_path)[0] + ".png"
                 if os.path.exists(preview_path):
+                    print(f"(delete_file) deleting PREVIEW PNG file: {preview_path}")
                     os.remove(preview_path)
-                    
+
+                # delete the mp4 version if it exists
+                mp4_path = os.path.splitext(file_path)[0] + ".mp4"
+                if os.path.exists(mp4_path):
+                    print(f"(delete_file) deleting MP4 file: {mp4_path}")
+                    os.remove(mp4_path)
+                
+
+                # clean up the folder with the filename in /home/pi/Pictures/raw/ 
+                filename = os.path.splitext(self.file_listbox.value)[0]
+                print(f"(delete_file) file folder name: {filename}")
+
+                raw_folder = os.path.join("/home/pi/Pictures/raw", filename)
+                if os.path.exists(raw_folder):
+                    print(f"(delete_file) deleting PICTURE raw folder: {raw_folder}")
+                    shutil.rmtree(raw_folder)
+
+                # clean up the folder with the filename in /home/pi/Pictures/originals/
+                originals_folder = os.path.join("/home/pi/Pictures/originals", filename)
+                if os.path.exists(originals_folder):
+                    print(f"(delete_file) deleting PICTURE originals folder: {originals_folder}")
+                    shutil.rmtree(originals_folder)
+
+                # clean up the folder with the filename in /home/pi/Videos/raw/
+                video_raw_folder = os.path.join("/home/pi/Videos/raw", filename)
+                if os.path.exists(video_raw_folder):
+                    print(f"(delete_file) deleting VIDEO raw folder: {video_raw_folder}")
+                    shutil.rmtree(video_raw_folder)
+
                 # Delete the main file
-                os.remove(file_path)
+                os.remove(file_path + ".gif")
+                print(f"(delete_file) deleting GIF file: {file_path + '.gif'}")
                 self.file_listbox.remove(self.file_listbox.value)
                 
                 if self.current_file_index > 0:
                     self.current_file_index -= 1
+                    self.previous_file()
                     
                 print(f"(delete_file) Successfully deleted {self.file_listbox.value}")
             except Exception as e:
@@ -1218,7 +1234,7 @@ class PIMSLO(threading.Thread):
         # Navigate to the next file in the list, skipping 'skip_count' files
         if hasattr(self, 'file_listbox') and self.file_listbox.items:
             self.current_file_index = (self.current_file_index + skip_count) % len(self.file_listbox.items)
-            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
                 self.next_file()
             else:
@@ -1230,7 +1246,7 @@ class PIMSLO(threading.Thread):
         # Navigate to the previous file in the list, skipping 'skip_count' files
         if hasattr(self, 'file_listbox') and self.file_listbox.items:
             self.current_file_index = (self.current_file_index - skip_count) % len(self.file_listbox.items)
-            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index]) == 0:
+            if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(previous_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
                 self.previous_file(skip_count)
             else:
@@ -1272,9 +1288,10 @@ class PIMSLO(threading.Thread):
             return
     
     def show_preview(self, file_name):
-        base_name = os.path.splitext(file_name)[0]
-        png_preview = os.path.join(self.video_final_dir, base_name + ".png")
-        gif_preview = os.path.join(self.video_final_dir, base_name + ".gif")
+        # base_name = os.path.splitext(file_name)[0]
+        png_preview = os.path.join(self.video_final_dir, file_name + ".png")
+        gif_preview = os.path.join(self.video_final_dir, file_name + ".gif")
+
 
         # Destroy existing preview, if it exists
         if hasattr(self, 'preview_picture'):
@@ -1331,7 +1348,7 @@ class PIMSLO(threading.Thread):
         Text(self.wifi_window, color="white", grid=[
             0, 4], text="USER: admin", size=15)
         Text(self.wifi_window, color="white", grid=[
-            0, 5], text="PW: secret", size=15)
+            0, 5], text="PW: pimslo", size=15)
         Text(self.wifi_window, color="white", grid=[
             0, 6], text="3.Plug in Wifi Adapter \nto Connect to the Internet", size=15)
 
