@@ -52,7 +52,7 @@ def read_file(path):
 def save_file(path, data):
     """function to save data to a dictionary file"""
     print("(save_file) Saving the Following Path: " + path)
-    print(data)
+    print(json.dumps(data, indent=4))
     try:
         with open(path, 'w') as f:
             json.dump(data, f, indent=4)
@@ -182,18 +182,19 @@ class PIMSLO(threading.Thread):
         os.popen("DISPLAY=:0 xset dpms force on").read()
         os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
         self.debug = True
+        self.config = None
         # Check to see if there is a config file, if not, use the defaults
         if path.exists(PIMSLO_CONFIG_FILE):
             # load configuation variables
             print(" Loading Config File")
             pimslo_config = read_file(PIMSLO_CONFIG_FILE)
-            print("pimslo_config : ", pimslo_config)
-            
+            print("pimslo_config : ", json.dumps(pimslo_config, indent=4))
+
             # If config file is empty or corrupted, use defaults
-            if not pimslo_config:
+            if  pimslo_config is None or len(pimslo_config.keys()) < 2:
                 print("Config file is empty or corrupted, using defaults")
-                config = default_config.copy()
-                save_file(PIMSLO_CONFIG_FILE, config)
+                self.config = default_config.copy()
+                save_file(PIMSLO_CONFIG_FILE, self.config)
             else:
                 # Merge loaded config with defaults (defaults fill in missing keys)
                 for key in default_config:
@@ -205,26 +206,26 @@ class PIMSLO(threading.Thread):
                 save_file(PIMSLO_CONFIG_FILE, pimslo_config)
                 
                 # Initialize config from pimslo_config
-                config = pimslo_config.copy()
+                self.config = pimslo_config.copy()
                 
                 # Now validate and update config values
                 print("Validating config values")
                 
                 # Validate parralax_strength
                 if pimslo_config.get("parralax_strength") and pimslo_config["parralax_strength"] in ['None', 'Low', 'Normal', 'High']:
-                    config["parralax_strength"] = pimslo_config["parralax_strength"]
+                    self.config["parralax_strength"] = pimslo_config["parralax_strength"]
                 else:
                     print(f"Invalid parralax_strength '{pimslo_config.get('parralax_strength')}', using default")
                 
                 # Validate format
                 if pimslo_config.get("format") and pimslo_config["format"] in ['gif', 'mp4']:
-                    config["format"] = pimslo_config["format"]
+                    self.config["format"] = pimslo_config["format"]
                 else:
                     print(f"Invalid format '{pimslo_config.get('format')}', using default")
                 
                 # Validate resolution
                 if pimslo_config.get("resolution") and pimslo_config["resolution"] in [[1920,1080], [1280,720]]:
-                    config["resolution"] = pimslo_config["resolution"]
+                    self.config["resolution"] = pimslo_config["resolution"]
                 else:
                     print(f"Invalid resolution '{pimslo_config.get('resolution')}', using default")
                 
@@ -232,7 +233,7 @@ class PIMSLO(threading.Thread):
                 try:
                     gif_fps = int(pimslo_config.get('gif_framerate', 0))
                     if 0 < gif_fps <= 30:
-                        config["gif_framerate"] = gif_fps
+                        self.config["gif_framerate"] = gif_fps
                     else:
                         print(f"Invalid gif_framerate {gif_fps}, using default")
                 except:
@@ -242,7 +243,7 @@ class PIMSLO(threading.Thread):
                 try:
                     vid_fps = int(pimslo_config.get('vid_framerate', 0))
                     if 0 < vid_fps <= 30:
-                        config["vid_framerate"] = vid_fps
+                        self.config["vid_framerate"] = vid_fps
                     else:
                         print(f"Invalid vid_framerate {vid_fps}, using default")
                 except:
@@ -251,8 +252,17 @@ class PIMSLO(threading.Thread):
                 # Validate photo_number
                 try:
                     photo_num = int(pimslo_config.get('photo_number', 0))
+                    # look at folder names in /home/Pictures/raw and get the highest number
+                    # it makes sure that if there is an error in the config
+                    # no files get overwritten
+                    folder_names = os.listdir("/home/pi/Pictures/raw")
+                    folder_names.sort(key=extract_number)
+                    highest_number = int(folder_names[-1].split(get_hostname())[1])
+                    if highest_number > photo_num:
+                        photo_num = highest_number + 1
+
                     if 0 < photo_num <= 1000000:
-                        config["photo_number"] = photo_num
+                        self.config["photo_number"] = photo_num
                     else:
                         print(f"Invalid photo_number {photo_num}, using default")
                 except:
@@ -262,7 +272,7 @@ class PIMSLO(threading.Thread):
                 try:
                     loop_cnt = int(pimslo_config.get('loop_count', -1))
                     if 0 <= loop_cnt <= 30:
-                        config["loop_count"] = loop_cnt
+                        self.config["loop_count"] = loop_cnt
                     else:
                         print(f"Invalid loop_count {loop_cnt}, using default")
                 except:
@@ -270,13 +280,13 @@ class PIMSLO(threading.Thread):
                 
                 # Validate raws (boolean)
                 if isinstance(pimslo_config.get('raws'), bool):
-                    config["raws"] = pimslo_config["raws"]
+                    self.config["raws"] = pimslo_config["raws"]
                 else:
                     print(f"Invalid raws value '{pimslo_config.get('raws')}', using default")
                 
                 # Validate auto_upload
                 if pimslo_config.get("auto_upload") and pimslo_config["auto_upload"] in ['ON', 'OFF']:
-                    config["auto_upload"] = pimslo_config["auto_upload"]
+                    self.config["auto_upload"] = pimslo_config["auto_upload"]
                 else:
                     print(f"Invalid auto_upload '{pimslo_config.get('auto_upload')}', using default")
                 
@@ -325,7 +335,7 @@ class PIMSLO(threading.Thread):
             self.led_off()
         
         # cleanup old files
-        if bool(config["raws"]) == True:
+        if bool(self.config["raws"]) == True:
             print(f"No Cleanup")
         else:
             print(f"Cleaning Up")
@@ -362,7 +372,7 @@ class PIMSLO(threading.Thread):
     
     # Function to create the filename
     def create_filename(self):
-        photo_number = read_and_increment_photo_number(config)
+        photo_number = read_and_increment_photo_number(self.config)
         self.filename = f"{self.hostname}{photo_number:06}"
         print("Generated Filename:", self.filename)
         
@@ -406,7 +416,7 @@ class PIMSLO(threading.Thread):
         
         # Reset the local config
         for key in default_config:
-            config[key] = default_config[key]
+            self.config[key] = default_config[key]
 
         save_file(PIMSLO_CONFIG_FILE, pimslo_config)
 
@@ -1561,7 +1571,7 @@ class PIMSLO(threading.Thread):
                             self.video_button.bg = "white"
                 time.sleep(1.25)
         except KeyboardInterrupt:
-            if(bool(config["raws"]) == False):
+            if(bool(self.config["raws"]) == False):
                 GPIO.cleanup()
             
     def usb_settings(self):
@@ -1571,9 +1581,9 @@ class PIMSLO(threading.Thread):
 
     def format_settings(self):
         if self.format_options.value == "gif":
-            config["format"] = "gif"
+            self.config["format"] = "gif"
         elif self.format_options.value == "mp4":
-            config["format"] = "mp4"
+            self.config["format"] = "mp4"
         else:
             # Handle invalid option here
             pass
@@ -1583,9 +1593,9 @@ class PIMSLO(threading.Thread):
     def resolution_settings(self):
         self.resolution_options.value = self.res_option
         if self.resolution_options.value == "1080p":
-            config["resolution"] = [1920, 1080]
+            self.config["resolution"] = [1920, 1080]
         elif self.resolution_options.value == "720p":
-            config["resolution"] = [1280, 720]
+            self.config["resolution"] = [1280, 720]
         else:
             # Handle invalid option here
             pass
