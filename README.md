@@ -4,6 +4,8 @@ PIMSLO is a stereoscopic camera device that uses 4 camera lenses to create capti
 
 ![PIMSLO](assets/pimslo.jpeg)
 
+## Example Images
+
 ![birds](assets/birds_are_not_real.gif)
 ![ball_out](assets/ball_out.gif)
 
