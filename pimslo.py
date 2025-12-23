@@ -1824,6 +1824,28 @@ class PIMSLO(threading.Thread):
                 self.clear_btn_4.bg = "black"
                 self.app.update()
 
+            # should run over all folders in /home/pi/Pictures/raw
+            for folder_name in os.listdir(self.pic_dir_path):
+                folder_path = os.path.join(self.pic_dir_path, folder_name)
+                if os.path.exists(folder_path):
+                    files_in_current_folder = os.listdir(folder_path)
+                    found_old_convention = -1
+                    try:
+                        found_old_convention = files_in_current_folder.index("0001.png")
+                    except ValueError:
+                        pass
+
+                    if found_old_convention > 0:
+                        for i in range(1, 5):
+                            # rename the file to {folder_name}-{i:04}.png
+                            print(f"Renaming {os.path.join(folder_path, f'{i:04}.png')} to {os.path.join(folder_path, f'{folder_name}-{i:04}.png')}")
+                            os.rename(os.path.join(folder_path, f"{i:04}.png"), os.path.join(folder_path, f"{folder_name}-{i:04}.png"))
+                    # then copy the files to /home/pi/USB/PIMSLO
+                    for i in range(1, 5):
+                        if os.path.exists(os.path.join(folder_path, f"{folder_name}-{i:04}.png")):
+                            print(f"Copying {os.path.join(folder_path, f'{folder_name}-{i:04}.png')} to {self.usb_path + '/PIMSLO'}")
+                            shutil.copy2(os.path.join(folder_path, f"{folder_name}-{i:04}.png"), self.usb_path + "/PIMSLO")
+
             # Handle errors
             error_message = sync_usb_func.stderr.read()
             if error_message:
@@ -2352,6 +2374,7 @@ class PIMSLO(threading.Thread):
         
     def setup_directories(self):
         self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
+        self.pic_dir_path = f"/home/pi/Pictures/raw"
         self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
         self.originals_folder = "/home/pi/Pictures/originals"
         self.originals_dir = f"{self.originals_folder}/{self.filename}"
@@ -2710,10 +2733,10 @@ class PIMSLO(threading.Thread):
     def crop_picture(self, pic_path):
         # FFmpeg commands to crop the picture into 4 sections
         crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, "0001.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:0" {os.path.join(self.pic_dir, "0002.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:in_h/2" {os.path.join(self.pic_dir, "0003.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, "0004.png")}'
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, f"{self.filename}-0001.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:0" {os.path.join(self.pic_dir, f"{self.filename}-0002.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:in_h/2" {os.path.join(self.pic_dir, f"{self.filename}-0003.png")}',
+            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, f"{self.filename}-0004.png")}'
         ]
 
         retry_count = 0
@@ -2727,8 +2750,7 @@ class PIMSLO(threading.Thread):
                     time.sleep(0.1)  # Wait a bit for the command to fully execute
 
                     # Dynamic crop for each cropped section
-                    cropped_pic_path = os.path.join(self.pic_dir, f"{str(index).zfill(4)}.png")
-
+                    cropped_pic_path = os.path.join(self.pic_dir, f"{self.filename}-{str(index).zfill(4)}.png")
                     # Check if the cropped image file exists and is not empty
                     if not os.path.exists(cropped_pic_path) or os.path.getsize(cropped_pic_path) == 0:
                         raise Exception(f"Cropped image {cropped_pic_path} was not created or is empty")
@@ -3498,9 +3520,9 @@ class PIMSLO(threading.Thread):
                 # create a file with the following text inside it
                 with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
                     for i in range(1, 5):
-                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{self.filename}-{i:04}.png')}'\n")
                     for i in range(3, 0, -1):
-                        f.write(f"file '{os.path.join(self.pic_dir, f'{i:04}.png')}'\n")
+                        f.write(f"file '{os.path.join(self.pic_dir, f'{self.filename}-{i:04}.png')}'\n")
 
                 # Create a gif from the pictures
                 self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
@@ -3520,6 +3542,11 @@ class PIMSLO(threading.Thread):
                     # Copy the gif to the USB drive/PIMSLO
                     os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
                     shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
+
+                    # copy .pngs from /home/pi/Pictures/raw/{self.filename} to /home/pi/USB/PIMSLO
+                    for i in range(1, 5):
+                        shutil.copy2(os.path.join(self.pic_dir, f"{self.filename}-{i:04}.png"), self.usb_path + "/PIMSLO")
+
                     print("(create_gif): Copied GIF to USB drive")
                 break  # Exit the loop if the task is successful
 
