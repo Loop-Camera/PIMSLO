@@ -3,7 +3,7 @@ import sys
 import time
 import subprocess
 import threading
-from multiprocessing import Process
+from multiprocessing import Process, Pool
 import shutil
 import glob
 import socket
@@ -174,6 +174,11 @@ def get_battery():
         return f"BATTERY: {battery_value}%"
     else:
         return ""
+
+def preform_crop(args):
+    image_buffer, region, output_path = args
+    cropped = image_buffer.crop(region)
+    cropped.save(output_path, quality=100, subsampling=0)
     
 class PIMSLO(threading.Thread):
     def __init__(self):
@@ -2053,25 +2058,51 @@ class PIMSLO(threading.Thread):
         return True        # Indicate successful completion
     
     def autofocus_wrapper(self):
-        self.picam2.autofocus_cycle()
+        return self.picam2.autofocus_cycle()
     
     def capture_wrapper(self):
-        self.picam2.capture_file(self.pic_path)
+        start_time = time.time()
+        still_config = self.picam2.create_still_configuration(
+            main={"size": (4656, 3496), "format": "RGB888"},
+            queue=False
+        )
+        still_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
+        end_time = time.time()
+        capture_time = end_time - start_time
+        print(f"(capture_wrapper) STARTING CAMERA: {capture_time} seconds")
+        time.sleep(0.1)
+
+        start_time = time.time()
+        captured_image = self.picam2.switch_mode_and_capture_image(still_config)
+        end_time = time.time()
+        capture_time = end_time - start_time
+        print(f"(capture_wrapper) CAPTURING PICTURE: {capture_time} seconds")
+
+        return captured_image
     
     def controls_wrapper(self, ctrls):
         self.picam2.set_controls(ctrls)
         
     def pic_preview(self):
+        self.picam2 = Picamera2()
+        print("(pic_preview) Picam2 Initialized")
+        print("(pic_preview) Picam2 Configuration:")
+        # print(json.dumps(self.picam2.sensor_modes, indent=4))
+        window_height = 350
+        window_width = 630
+        preview_config = self.picam2.create_preview_configuration(
+            main={"size": (1920, 1080), "format": "YUV420"},
+            queue=False
+        )
+        preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
+        self.picam2.configure(preview_config)
+
+        self.picam2.start_preview(Preview.QTGL, x=30, y=120,
+                                width=window_width, height=window_height)
+        self.picam2.start()
+
         while(True):
-            self.picam2 = Picamera2()
-            window_height = 350
-            window_width = 630
-            self.picam2.start_preview(Preview.QTGL, x=30, y=120,
-                                 width=window_width, height=window_height)
-            preview_config = self.picam2.create_preview_configuration(main={"size": (config["resolution"][0], config["resolution"][1])})
-            preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
-            self.picam2.configure(preview_config)
-            self.picam2.start()
+            print("(pic_preview) Preview Loop")
             self.red_led_on()
             ctrls = Controls(self.picam2)
             time.sleep(1)
@@ -2112,6 +2143,8 @@ class PIMSLO(threading.Thread):
                 else:
                     self.current_value = 0
                     self.previous_value = 0
+
+                # holds here until rotary is rotated or button on screen is pressed
                 while(self.rotary_encoder_full_revolution() == False):
                     # Check if window ID was found
                     with interrupt_lock:
@@ -2196,17 +2229,17 @@ class PIMSLO(threading.Thread):
                         error = True
                 self.button_1.command = lambda: None
                 print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                capture_thread = threading.Thread(target=self.capture_wrapper)
-                capture_thread.start()
-                # Wait for 4 seconds for the picture to capture
-                capture_thread.join(timeout=4)
-                if capture_thread.is_alive():
-                    print(f"(pic_preview):Picture Capture did not capture in time")
-                else:
-                    subprocess.Popen(
-                        ['xdotool', 'windowminimize', self.window_id])
-                    self.process_picture()
-                    time.sleep(1.5)
+                start_time = time.time()
+                captured_image = self.capture_wrapper()
+                end_time = time.time()
+                capture_time = end_time - start_time
+               # format capture time to 2 decimal places
+                capture_time = round(capture_time, 2)
+                print(f"(pic_preview) Capture time: {capture_time} seconds")
+                subprocess.Popen(
+                    ['xdotool', 'windowminimize', self.window_id])
+                self.process_picture(captured_image)
+                time.sleep(1.5)
         
     def run(self):
         self.initialize_main_menu()
@@ -2622,36 +2655,37 @@ class PIMSLO(threading.Thread):
             if interrupted:
                 if self.current_value != self.previous_value:
                     if(self.gallery):
-                        if(self.previous_value + 14 < self.current_value):
-                            # go back 5 files
-                            print("(rotary_encoder_full_revolution)previous_file(5)")
-                            self.previous_file(5)
-                        elif(self.previous_value - 14 > self.current_value):
-                            # skip 5 files
-                            print("(rotary_encoder_full_revolution)next_file(5)")
-                            self.next_file(5)
-                        elif(self.previous_value + 10 < self.current_value):
-                            # go back 4 files
-                            print("(rotary_encoder_full_revolution)previous_file(4)")
-                            self.previous_file(4)
-                        elif(self.previous_value - 10 > self.current_value):
-                            # skip 4 files
-                            print("(rotary_encoder_full_revolution)next_file(4)")
-                            self.next_file(4)
-                        elif(self.previous_value + 6 < self.current_value):
-                            # go back 2 files
-                            print("(rotary_encoder_full_revolution)previous(2)")
-                            self.previous_file(2)
-                        elif(self.previous_value - 6 > self.current_value):
-                            # skip 2 files
-                            print("(rotary_encoder_full_revolution)next_file(2)")
-                            self.next_file(2)
-                        elif(self.previous_value + 2 < self.current_value):
-                            print("(rotary_encoder_full_revolution)previous(1)")
-                            self.previous_file(1)
-                        elif(self.previous_value - 2 > self.current_value):
-                            print("(rotary_encoder_full_revolution)next_file(1)")
-                            self.next_file(1)
+                        pass
+                    #     if(self.previous_value + 14 < self.current_value):
+                    #         # go back 5 files
+                    #         print("(rotary_encoder_full_revolution)previous_file(5)")
+                    #         self.previous_file(5)
+                    #     elif(self.previous_value - 14 > self.current_value):
+                    #         # skip 5 files
+                    #         print("(rotary_encoder_full_revolution)next_file(5)")
+                    #         self.next_file(5)
+                    #     elif(self.previous_value + 10 < self.current_value):
+                    #         # go back 4 files
+                    #         print("(rotary_encoder_full_revolution)previous_file(4)")
+                    #         self.previous_file(4)
+                    #     elif(self.previous_value - 10 > self.current_value):
+                    #         # skip 4 files
+                    #         print("(rotary_encoder_full_revolution)next_file(4)")
+                    #         self.next_file(4)
+                    #     elif(self.previous_value + 6 < self.current_value):
+                    #         # go back 2 files
+                    #         print("(rotary_encoder_full_revolution)previous(2)")
+                    #         self.previous_file(2)
+                    #     elif(self.previous_value - 6 > self.current_value):
+                    #         # skip 2 files
+                    #         print("(rotary_encoder_full_revolution)next_file(2)")
+                    #         self.next_file(2)
+                    #     elif(self.previous_value + 2 < self.current_value):
+                    #         print("(rotary_encoder_full_revolution)previous(1)")
+                    #         self.previous_file(1)
+                    #     elif(self.previous_value - 2 > self.current_value):
+                    #         print("(rotary_encoder_full_revolution)next_file(1)")
+                    #         self.next_file(1)
                     elif hasattr(self, 'framerate_label'):
                         if(self.framerate_label.visible):
                             if(self.previous_value < self.current_value):
@@ -2730,53 +2764,26 @@ class PIMSLO(threading.Thread):
             return False
 
 
-    def crop_picture(self, pic_path):
-        # FFmpeg commands to crop the picture into 4 sections
-        crop_commands = [
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:0" {os.path.join(self.pic_dir, f"{self.filename}-0001.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:0" {os.path.join(self.pic_dir, f"{self.filename}-0002.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:0:in_h/2" {os.path.join(self.pic_dir, f"{self.filename}-0003.png")}',
-            f'ffmpeg -hide_banner -loglevel error -i {pic_path} -y -vf "crop=in_w/2:in_h/2:in_w/2:in_h/2" {os.path.join(self.pic_dir, f"{self.filename}-0004.png")}'
+
+
+    def crop_picture(self, image_buffer: Image.Image):
+        width, height = image_buffer.size
+        regions = [
+            (0, 0, width/2, height/2),
+            (width/2, 0, width, height/2),
+            (0, height/2, width/2, height),
+            (width/2, height/2, width, height)
         ]
 
-        retry_count = 0
-        max_retries = 3
-        quit_retrying = False
+        args = []
+        for index, region in enumerate(regions, start=1):
+            args.append((image_buffer, region, os.path.join(self.pic_dir, f"{self.filename}-{str(index).zfill(4)}.png")))
 
-        while retry_count < max_retries and not quit_retrying:
-            try:
-                for index, command in enumerate(crop_commands, start=1):
-                    subprocess.run(command, shell=True, check=True)
-                    time.sleep(0.1)  # Wait a bit for the command to fully execute
+        with Pool(4) as pool:
+            pool.map(preform_crop, args)
 
-                    # Dynamic crop for each cropped section
-                    cropped_pic_path = os.path.join(self.pic_dir, f"{self.filename}-{str(index).zfill(4)}.png")
-                    # Check if the cropped image file exists and is not empty
-                    if not os.path.exists(cropped_pic_path) or os.path.getsize(cropped_pic_path) == 0:
-                        raise Exception(f"Cropped image {cropped_pic_path} was not created or is empty")
 
-                    self.crop_and_save_image(cropped_pic_path, index)
-
-                # remove the original picture
-                if bool(config["raws"]) == True:
-                    print(f"Keeping {pic_path}")
-                else:
-                    print(f"Removing {pic_path}")
-                    os.remove(pic_path)
-
-                break  # Exit the loop if all cropped images are created successfully
-
-            except Exception as e:
-                retry_count += 1
-                print(f"(crop_picture) Error: {str(e)}")
-                error_window = Window(self.app, title="Error", height=200, width=400)
-                error_text = Text(error_window, text=f"Error cropping picture: {str(e)}\nRetrying {retry_count}/{max_retries}", size=14)
-                quit_button = PushButton(error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
-                error_window.show()
-                time.sleep(3)
-                error_window.destroy()
-
-        return quit_retrying
+        return False
    
     def format_fnc(self):
         self.update_button_styles(self.format_btn)
@@ -3285,11 +3292,11 @@ class PIMSLO(threading.Thread):
         # Restore camera preview now that QR is closed
         self.interrupt = False
     
-    def process_picture(self):
+    def process_picture(self, image_buffer):
         subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
         # check to see if self.pic_path exists. If not, return
-        if not self.pic_path or not os.path.exists(self.pic_path):
-            return
+        # if not self.pic_path or not os.path.exists(self.pic_path):
+        #     return
         with interrupt_lock:
             self.interrupt = True
 
@@ -3322,16 +3329,17 @@ class PIMSLO(threading.Thread):
 
         while retry_count < max_retries and not quit_retrying:
             try:
-                # copy the original picture to the self.originals_dir
-                self.original_pic_path = shutil.copy2(
-                    self.pic_path, self.originals_dir)
                 self.clear_btn_1.bg = "white"
                 print("(crop_picture) Copied original picture to originals directory")
                 self.preview_picture = Picture(
-                    self.preview_area, image=self.original_pic_path, width=450, height=300, grid=[2, 1])
+                    self.preview_area, image=image_buffer, width=450, height=300, grid=[2, 1])
                 print("(process_picture) Cropping Picture And Extracting Frames")
                 # Crop the picture
-                quit_retrying = self.crop_picture(self.pic_path)
+                start_time = time.time()
+                quit_retrying = self.crop_picture(image_buffer)
+                end_time = time.time()
+                crop_time = end_time - start_time
+                print(f"(process_picture) CROPPING PICTURE: {crop_time} seconds")
 
                 if quit_retrying:
                     break
@@ -3339,8 +3347,12 @@ class PIMSLO(threading.Thread):
                 self.clear_btn_2.bg = "white"
                 self.clear_btn_3.bg = "white"
 
+                start_time = time.time()
                 print("(process_picture) Creating GIF")
                 quit_retrying = self.create_gif()
+                end_time = time.time()
+                gif_time = end_time - start_time
+                print(f"(process_picture) CREATING GIF: {gif_time} seconds")
 
                 if quit_retrying:
                     break
@@ -3505,7 +3517,6 @@ class PIMSLO(threading.Thread):
 
         cropped_image = image.crop(
             (left_crop, 0, original_width - right_crop, original_height))
-
         new_name = f'{os.path.basename(image_path)}'
         output_path = os.path.join(self.pic_dir, new_name)
         cropped_image.save(output_path)
