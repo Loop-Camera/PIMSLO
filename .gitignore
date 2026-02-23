@@ -4,3 +4,9 @@ todo.txt
 __pycache__/
 .vscode/
 *.code-workspace
+# Build artifacts
+*.pyc
+__pycache__/
+*.o
+*.so
+.pytest_cache/
