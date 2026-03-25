@@ -482,6 +482,59 @@ After completing any significant feature work, you MUST run tests before conside
 
 If any tests fail or the app doesn't start properly, fix the issues before committing. Never commit code that breaks the running application. Adding or adapting tests for new features is encouraged and expected. The test suite should grow alongside the codebase.
 
+## UI Feature Testing Strategy (REQUIRED for UI work)
+
+Every UI feature MUST be tested with programmatic walkthroughs that take screenshots and analyze them. Do NOT ship UI changes based on code review alone — you must visually verify via screenshots that Claude Code can inspect.
+
+### The Pattern: Build Test → Run → Screenshot → Analyze → Fix → Repeat
+
+1. **Build a dedicated test script** for the feature (e.g., `tests/test_gallery_refresh.py`, `tests/test_encoder_gallery.py`). The script should:
+   - Programmatically trigger the feature (click buttons, simulate encoder, fire signals)
+   - Take screenshots at key moments using `window.grab().save(path)`
+   - Log the state at each step (widget text, selection, flags)
+   - Print PASS/FAIL for each assertion
+   - Save screenshots to `/tmp/pimslo_<test_name>/`
+
+2. **Run the test** and read the screenshots with Claude Code:
+   ```bash
+   pm2 stop pimslo
+   DISPLAY=:0 python3 tests/test_<feature>.py
+   ```
+   Then use `Read` to inspect each screenshot visually and identify layout issues, missing elements, or incorrect state.
+
+3. **Fix issues** found in the screenshots, then re-run the test to verify.
+
+4. **Add the test to the standard test suite** so regressions are caught in future runs.
+
+### Example: Gallery Refresh Test
+
+The `test_gallery_refresh.py` test was built specifically to debug why the gallery wasn't auto-updating after capture. It:
+- Captures a real photo via `capture_wrapper()`
+- Starts `process_picture()` in a background thread
+- Opens the Gallery panel immediately
+- Takes a screenshot every 5 seconds for 60 seconds
+- Logs the state at each interval: item text, GIF existence on disk, preview widget type
+- Reports PASS when the preview transitions from placeholder → PNG grid → animated GIF
+
+This revealed that the gallery auto-refresh was finding the GIF but the preview wasn't switching from QPixmap to QMovie because the re-check only happened on ⏳ items, not on already-updated items. The fix was a single 4-line addition to `_auto_refresh`.
+
+### Key Testing Scripts
+
+| Script | What it tests | Screenshots |
+|--------|--------------|-------------|
+| `tests/test_sim_screens.py` | Every button, panel, signal, checkbox, slider (86 tests) | `/tmp/pimslo_sim_screenshots/` |
+| `tests/test_real_screens.py` | Same + real camera capture pipeline (71 tests) | `/tmp/pimslo_real_screenshots/` |
+| `tests/test_encoder_gallery.py` | Encoder CW/CCW navigation, boundary checks (8 tests) | `/tmp/pimslo_encoder_gallery_test/` |
+| `tests/test_gallery_refresh.py` | Capture → gallery auto-update lifecycle (real hardware) | `/tmp/pimslo_gallery_refresh_test/` |
+
+### Rules
+
+- **Never guess** if a UI change works — take a screenshot and look at it
+- **Never commit UI changes** without running at least `test_sim_screens.py` and verifying key screenshots
+- **When a user reports a bug**, build a test script that reproduces it programmatically FIRST, then fix
+- **Every new UI feature** gets its own test script that exercises the feature end-to-end with screenshots
+- **Screenshot directories** are in `/tmp/` and get overwritten on each run — they are ephemeral verification, not permanent artifacts
+
 ## Simulation Mode
 
 PIMSLO supports a simulation mode for UI development on non-Pi machines:
