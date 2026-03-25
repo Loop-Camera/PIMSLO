@@ -178,6 +178,8 @@ def create_gif(pic_dir, gif_path, gif_framerate=4, loop_count=8):
         run_ffmpeg_command(gif_command)
         if not os.path.exists(gif_path):
             raise GIFConversionError(f"Failed to create GIF: output file not found")
+    except GIFConversionError:
+        raise
     except Exception as e:
         raise GIFConversionError(f"Failed to create GIF: {e}")
 
@@ -214,13 +216,15 @@ def create_mp4_from_gif(gif_path, mp4_path, loop_count=9):
     mp4_command = (
         f'ffmpeg -hide_banner -loglevel error '
         f'-stream_loop {loop_count} -i {gif_path} '
-        f'-c:v libx264 -crf 18 -pix_fmt yuv420p {mp4_path}'
+        f'-c:v libx264 -crf 18 -pix_fmt yuv420p -y {mp4_path}'
     )
     
     try:
         run_ffmpeg_command(mp4_command)
         if not os.path.exists(mp4_path):
             raise GIFConversionError(f"Failed to create MP4: output file not found")
+    except GIFConversionError:
+        raise
     except Exception as e:
         raise GIFConversionError(f"Failed to convert to MP4: {e}")
 
@@ -365,10 +369,10 @@ if __name__ == "__main__":
         description="Convert a PNG image to GIF and MP4.")
     parser.add_argument("-i", "--input", type=str, default="captured.png",
                         help="Path to the input PNG image (default: captured.png)")
-    parser.add_argument("-g", "--gif", type=str, default=None,
-                        help="Path to the output GIF (default: input_name_stereo.gif)")
-    parser.add_argument("-m", "--mp4", type=str, default=None,
-                        help="Path to the output MP4 (default: None, not created)")
+    parser.add_argument("-g", "--gif", type=str, default="output.gif",
+                        help="Path to the output GIF (default: output.gif)")
+    parser.add_argument("-m", "--mp4", type=str, default="output.mp4",
+                        help="Path to the output MP4 (default: output.mp4)")
     parser.add_argument("-o", "--output-dir", type=str, default=None,
                         help="Directory for intermediate images (default: same as input)")
     parser.add_argument("-p", "--parallax", type=float, default=0.2,

@@ -18,9 +18,10 @@ from unittest.mock import patch, MagicMock, mock_open
 
 
 # Import the manual-gif.py module (has hyphen in filename)
+_module_path = os.path.join(os.path.dirname(__file__), '..', 'manual-gif.py')
 spec = importlib.util.spec_from_file_location(
     "manual_gif",
-    "/mnt/sandbox-ssd/workspaces/nickengmann-pimslo/repo/manual-gif.py"
+    os.path.abspath(_module_path)
 )
 manual_gif = importlib.util.module_from_spec(spec)
 sys.modules["manual_gif"] = manual_gif
@@ -510,6 +511,6 @@ def test_ffmpeg_retry_logic():
             MagicMock(returncode=0, output='', stderr='')
         ]
 
-        result = manual_gif.run_ffmpeg_command('ffmpeg -test', max_retries=3)
+        result = manual_gif.run_ffmpeg_command('ffmpeg -test', max_retries=3, retry_delay=0)
 
         assert mock_run.call_count == 3
