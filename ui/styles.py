@@ -8,9 +8,9 @@ BG_BUTTON_HOVER = "#16213e"
 BG_BUTTON_PRESSED = "#00b4aa"
 BG_INPUT = "#0f0f1e"
 
-ACCENT = "#00b4aa"
-ACCENT_BRIGHT = "#00ffd5"
-ACCENT_DIM = "#007a72"
+ACCENT = "#cc2233"
+ACCENT_BRIGHT = "#ff4455"
+ACCENT_DIM = "#991122"
 
 TEXT_PRIMARY = "#e0e0e0"
 TEXT_SECONDARY = "#888899"
@@ -19,7 +19,7 @@ TEXT_DANGER = "#ff4455"
 TEXT_SUCCESS = "#44ff88"
 
 BORDER = "#2a2a4a"
-BORDER_ACCENT = "#00b4aa"
+BORDER_ACCENT = "#cc2233"
 
 FONT_FAMILY = "'Courier New', 'Courier', monospace"
 FONT_SIZE = "13px"
@@ -94,9 +94,9 @@ QPushButton#statusButton {{
     border: none;
     border-radius: 0;
     color: {TEXT_PRIMARY};
-    font-size: {FONT_SIZE_SM};
-    padding: 4px 8px;
-    min-height: 28px;
+    font-size: {FONT_SIZE};
+    padding: 8px 8px;
+    min-height: 48px;
 }}
 
 QPushButton#statusButton:hover {{
@@ -107,6 +107,8 @@ QPushButton#activeMode {{
     background-color: {ACCENT};
     color: {TEXT_DARK};
     font-weight: bold;
+    min-height: 48px;
+    font-size: {FONT_SIZE};
 }}
 
 QPushButton#shutterButton {{

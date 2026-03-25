@@ -18,7 +18,7 @@ class StatusBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("statusBar")
-        self.setFixedHeight(36)
+        self.setFixedHeight(60)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)

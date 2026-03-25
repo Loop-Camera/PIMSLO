@@ -88,7 +88,7 @@ python pimslo.py --simulate
 
 Automated scripts that programmatically click through every screen and take screenshots for visual inspection. Run these after ANY display/UI changes.
 
-### Simulation Screen Walker
+### Simulation Screen Walker (79 tests)
 
 ```bash
 pm2 stop pimslo
@@ -96,18 +96,58 @@ DISPLAY=:0 python3 tests/test_sim_screens.py
 # Screenshots saved to /tmp/pimslo_sim_screenshots/
 ```
 
-Walks through: Main Menu, Color Settings, Gallery, Sync, Image Config (Parallax, Resolution, Framerate, Loop), Settings, and back to Main Menu. Verifies no ghost artifacts, proper widget cleanup, and correct layout.
+Comprehensive interaction tests exercising every button and panel:
+- Main menu: all 6 buttons visible
+- Status bar: all 6 signal types (battery, wifi, mode, gain, brightness)
+- Color panel: checkbox toggling, slider values writing to pimslo attributes, uncheck resets
+- Gallery: file list population, Previous/Next navigation
+- Sync: USB error feedback, Cloud error feedback, MP4+GIF conversion
+- Image Config: all 5 sub-panels (Parallax, Resolution, Framerate, Loop, Upload)
+- Settings: open/close
+- Shutter: flag setting
+- Panel cycling: rapid open/close all 5 panels without crashes
 
-### Real Device Screen Walker
+### Real Device Screen Walker (71 tests)
 
 ```bash
 pm2 stop pimslo
 DISPLAY=:0 python3 tests/test_real_screens.py
-# Screenshots saved to /tmp/pimslo_real_screenshots/
+# Screenshots + results saved to /tmp/pimslo_real_screenshots/
 pm2 start pimslo.sh
 ```
 
-Same flow as the simulation walker but with real hardware (camera preview, GPIO, etc.). Verifies the actual device UI renders correctly.
+Same tests as simulation PLUS:
+- Real camera preview widget verification
+- Full capture pipeline: capture 4656x3496 image, crop 4 quadrants, create animated GIF
+- GIF validation: format, file size, frame count
+- Sync error handling against actual hardware state (USB, Drive mount)
+- Test results logged to `/tmp/pimslo_real_screenshots/test_results.txt`
+
+### Gallery Refresh Test
+
+```bash
+pm2 stop pimslo
+DISPLAY=:0 python3 tests/test_gallery_refresh.py
+# Screenshots + log saved to /tmp/pimslo_gallery_refresh_test/
+```
+
+Captures a real photo, opens Gallery, monitors every 5 seconds for 60 seconds to verify:
+- New item appears with ⏳ indicator
+- Preview shows "Processing..." while GIF is being created
+- ⏳ removed and preview transitions to animated GIF when complete
+
+### Encoder Gallery Navigation Test
+
+```bash
+DISPLAY=:0 python3 tests/test_encoder_gallery.py
+```
+
+Simulates rotary encoder movement while Gallery is open:
+- CW rotation moves selection to next item
+- CCW rotation moves to previous item
+- Multiple rotations move multiple items
+- Boundary check: can't scroll past first/last item
+- After closing gallery, encoder returns to capture mode
 
 ## Adding New Tests
 

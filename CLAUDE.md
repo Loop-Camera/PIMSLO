@@ -454,14 +454,24 @@ After completing any significant feature work, you MUST run tests before conside
 7. **Run UI screen walkers** (after any display-related changes):
    ```bash
    pm2 stop pimslo
-   # Simulation screen walker
+   # Simulation screen walker (79 interaction tests)
    DISPLAY=:0 python3 tests/test_sim_screens.py
    # Review screenshots in /tmp/pimslo_sim_screenshots/
 
-   # Real device screen walker (Pi only, with camera)
+   # Real device screen walker (71 interaction tests incl. real capture)
    DISPLAY=:0 python3 tests/test_real_screens.py
    # Review screenshots in /tmp/pimslo_real_screenshots/
+   # Test results saved to /tmp/pimslo_real_screenshots/test_results.txt
    ```
+
+   Both walkers test EVERY button, panel, signal, and interaction. They:
+   - Open and close every panel (Color, Gallery, Sync, Image Config, Settings)
+   - Toggle every checkbox and slider in Color settings
+   - Navigate gallery (Previous/Next)
+   - Test sync error handling (USB not found, Drive not mounted)
+   - Test all Image Config sub-panels (Parallax, Resolution, Framerate, Loop, Upload)
+   - Rapid-cycle all panels to test state restoration
+   - (Real only) Capture a real photo, crop quadrants, create GIF, verify output
 
 8. **Before committing**, restart the PM2 app and verify it still works:
    ```bash
@@ -480,5 +490,23 @@ PIMSLO supports a simulation mode for UI development on non-Pi machines:
 - **What it does**: Mocks all hardware (camera, GPIO, I2C, ADC, NeoPixel) via `simulation.py`
 - **File paths**: Redirected to OS temp directory (`$TMPDIR/pimslo_sim/`)
 - **Camera**: Generates a colored test pattern image when shutter is pressed
-- **Dependencies**: `pip install -r requirements-sim.txt` (guizero, Pillow, qrcode, psutil)
+- **Dependencies**: `pip install -r requirements-sim.txt` (PyQt5, Pillow, qrcode, psutil)
 - **Key file**: `simulation.py` contains all mock classes and `install_mocks()`
+
+## UI Architecture (PyQt5)
+
+The GUI uses PyQt5 with a modular panel system:
+
+- **`ui/main_window.py`**: `PimsloMainWindow(QMainWindow)` — main window, status bar, side panel, preview stack
+- **`ui/styles.py`**: QSS stylesheet with retro-futuristic dark theme (navy + red accents)
+- **`ui/widgets.py`**: `StatusBar`, `SidePanel`, `SimPreviewWidget`
+- **`ui/panels/`**: Each panel is a self-contained `QWidget` with a `closed` signal
+  - `color_panel.py` — Sat/Con/Sharp controls (camera stays visible)
+  - `gallery_panel.py` — File list + animated GIF preview + auto-refresh
+  - `sync_panel.py` — USB/Cloud/MP4+GIF with background threads + error feedback
+  - `image_config_panel.py` — Parallax/Resolution/Framerate/Loop/Upload
+  - `settings_panel.py` — About/Reset/Restart/WiFi
+
+Thread-safe GUI updates use `PimsloSignals(QObject)` with `pyqtSignal` for battery, WiFi, mode, encoder movement, capture flash, etc. Never use `QTimer.singleShot` from background threads — always emit signals.
+
+Camera preview is embedded via `QGlPicamera2` widget (no xdotool).
