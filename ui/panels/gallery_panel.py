@@ -1,0 +1,220 @@
+"""Gallery panel - browse and manage captured GIFs."""
+import os
+import re
+import shutil
+from PyQt5.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QPushButton, QListWidget, QListWidgetItem, QMessageBox
+)
+from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtGui import QPixmap
+
+from ui.styles import ACCENT_BRIGHT, TEXT_SECONDARY
+
+
+def extract_number(file):
+    match = re.search(r'\d+', file)
+    return int(match.group()) if match else 0
+
+
+class GalleryPanel(QWidget):
+    """Panel for browsing and managing captured media."""
+    closed = pyqtSignal()
+
+    def __init__(self, pimslo, parent=None):
+        super().__init__(parent)
+        self.pimslo = pimslo
+        self.main_window = parent
+        self.video_final_dir = pimslo.video_final_dir
+        self.files = []
+        self.preview_label = None
+        self._setup_ui()
+
+    def _setup_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(6)
+
+        title = QLabel("GALLERY")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+
+        # Navigation buttons
+        self.prev_btn = QPushButton("Previous")
+        self.prev_btn.setObjectName("panelButton")
+        self.prev_btn.clicked.connect(self._prev_file)
+        layout.addWidget(self.prev_btn)
+
+        self.next_btn = QPushButton("Next")
+        self.next_btn.setObjectName("panelButton")
+        self.next_btn.clicked.connect(self._next_file)
+        layout.addWidget(self.next_btn)
+
+        self.delete_btn = QPushButton("Delete")
+        self.delete_btn.setObjectName("dangerButton")
+        self.delete_btn.clicked.connect(self._delete_file)
+        layout.addWidget(self.delete_btn)
+
+        self.delete_all_btn = QPushButton("Delete All")
+        self.delete_all_btn.setObjectName("dangerButton")
+        self.delete_all_btn.clicked.connect(self._delete_all)
+        layout.addWidget(self.delete_all_btn)
+
+        layout.addStretch(1)
+
+        close_btn = QPushButton("Close")
+        close_btn.setObjectName("closeButton")
+        close_btn.clicked.connect(self._close)
+        layout.addWidget(close_btn)
+
+    def populate_preview(self, preview_layout):
+        """Populate the preview area with the file list and preview image."""
+        self.preview_layout_ref = preview_layout
+
+        container = QWidget()
+        h_layout = QHBoxLayout(container)
+        h_layout.setContentsMargins(0, 0, 0, 0)
+        h_layout.setSpacing(10)
+
+        # File list
+        self.file_list = QListWidget()
+        self.file_list.setFixedWidth(200)
+        self.file_list.currentItemChanged.connect(self._on_selection_changed)
+
+        # Load files
+        self._load_files()
+
+        h_layout.addWidget(self.file_list)
+
+        # Preview area
+        self.preview_label = QLabel()
+        self.preview_label.setAlignment(Qt.AlignCenter)
+        self.preview_label.setMinimumSize(400, 300)
+        self.preview_label.setStyleSheet(f"background: #111; border-radius: 4px;")
+        h_layout.addWidget(self.preview_label, stretch=1)
+
+        preview_layout.addWidget(container)
+
+        # Select first item
+        if self.file_list.count() > 0:
+            self.file_list.setCurrentRow(0)
+
+    def _load_files(self):
+        """Load GIF files from the video final directory."""
+        self.file_list.clear()
+        self.files = []
+
+        if not os.path.exists(self.video_final_dir):
+            return
+
+        all_files = [f for f in os.listdir(self.video_final_dir)
+                     if os.path.isfile(os.path.join(self.video_final_dir, f))
+                     and f.lower().endswith('.gif')]
+        all_files.sort(key=extract_number, reverse=True)
+
+        for f in all_files:
+            name = os.path.splitext(f)[0]
+            self.files.append(name)
+            self.file_list.addItem(name)
+
+        if not self.files:
+            empty_label = QLabel("No files found")
+            empty_label.setAlignment(Qt.AlignCenter)
+            empty_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 16px;")
+            if self.preview_label:
+                self.preview_label.setText("No files found")
+
+    def _on_selection_changed(self, current, previous):
+        if current:
+            self._show_preview(current.text())
+
+    def _show_preview(self, name):
+        """Show preview for the selected file."""
+        if not self.preview_label:
+            return
+
+        # Try GIF preview first, then PNG
+        gif_path = os.path.join(self.video_final_dir, f"{name}.gif")
+        png_path = os.path.join(self.video_final_dir, f"{name}.png")
+
+        preview_path = None
+        if os.path.exists(gif_path) and os.path.getsize(gif_path) > 0:
+            preview_path = gif_path
+        elif os.path.exists(png_path) and os.path.getsize(png_path) > 0:
+            preview_path = png_path
+
+        if preview_path:
+            pixmap = QPixmap(preview_path)
+            if not pixmap.isNull():
+                self.preview_label.setPixmap(pixmap.scaled(
+                    450, 350, Qt.KeepAspectRatio, Qt.SmoothTransformation
+                ))
+            else:
+                self.preview_label.setText("Cannot load preview")
+        else:
+            self.preview_label.setText("No preview available")
+
+    def _prev_file(self):
+        row = self.file_list.currentRow()
+        if row > 0:
+            self.file_list.setCurrentRow(row - 1)
+
+    def _next_file(self):
+        row = self.file_list.currentRow()
+        if row < self.file_list.count() - 1:
+            self.file_list.setCurrentRow(row + 1)
+
+    def _delete_file(self):
+        current = self.file_list.currentItem()
+        if not current:
+            return
+
+        reply = QMessageBox.question(
+            self, "Confirm Delete",
+            f"Delete {current.text()} and all associated files?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        name = current.text()
+        # Delete all associated files
+        for ext in ['.gif', '.mp4', '.png']:
+            path = os.path.join(self.video_final_dir, f"{name}{ext}")
+            if os.path.exists(path):
+                os.remove(path)
+
+        # Delete raw/originals folders
+        for base_dir in ['/home/pi/Pictures/raw', '/home/pi/Pictures/originals',
+                         '/home/pi/Videos/raw']:
+            folder = os.path.join(base_dir, name)
+            if os.path.exists(folder):
+                shutil.rmtree(folder, ignore_errors=True)
+
+        row = self.file_list.currentRow()
+        self.file_list.takeItem(row)
+        self.files = [self.file_list.item(i).text()
+                      for i in range(self.file_list.count())]
+
+        if self.file_list.count() > 0:
+            self.file_list.setCurrentRow(min(row, self.file_list.count() - 1))
+        else:
+            self.preview_label.setText("No files found")
+
+    def _delete_all(self):
+        reply = QMessageBox.question(
+            self, "Delete All",
+            "Delete ALL captured files? This cannot be undone.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        import subprocess
+        subprocess.run(f"rm -rf {self.video_final_dir}/*", shell=True)
+        self._load_files()
+        if self.preview_label:
+            self.preview_label.setText("All files deleted")
+
+    def _close(self):
+        self.closed.emit()
