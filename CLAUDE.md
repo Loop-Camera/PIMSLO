@@ -490,5 +490,23 @@ PIMSLO supports a simulation mode for UI development on non-Pi machines:
 - **What it does**: Mocks all hardware (camera, GPIO, I2C, ADC, NeoPixel) via `simulation.py`
 - **File paths**: Redirected to OS temp directory (`$TMPDIR/pimslo_sim/`)
 - **Camera**: Generates a colored test pattern image when shutter is pressed
-- **Dependencies**: `pip install -r requirements-sim.txt` (guizero, Pillow, qrcode, psutil)
+- **Dependencies**: `pip install -r requirements-sim.txt` (PyQt5, Pillow, qrcode, psutil)
 - **Key file**: `simulation.py` contains all mock classes and `install_mocks()`
+
+## UI Architecture (PyQt5)
+
+The GUI uses PyQt5 with a modular panel system:
+
+- **`ui/main_window.py`**: `PimsloMainWindow(QMainWindow)` — main window, status bar, side panel, preview stack
+- **`ui/styles.py`**: QSS stylesheet with retro-futuristic dark theme (navy + red accents)
+- **`ui/widgets.py`**: `StatusBar`, `SidePanel`, `SimPreviewWidget`
+- **`ui/panels/`**: Each panel is a self-contained `QWidget` with a `closed` signal
+  - `color_panel.py` — Sat/Con/Sharp controls (camera stays visible)
+  - `gallery_panel.py` — File list + animated GIF preview + auto-refresh
+  - `sync_panel.py` — USB/Cloud/MP4+GIF with background threads + error feedback
+  - `image_config_panel.py` — Parallax/Resolution/Framerate/Loop/Upload
+  - `settings_panel.py` — About/Reset/Restart/WiFi
+
+Thread-safe GUI updates use `PimsloSignals(QObject)` with `pyqtSignal` for battery, WiFi, mode, encoder movement, capture flash, etc. Never use `QTimer.singleShot` from background threads — always emit signals.
+
+Camera preview is embedded via `QGlPicamera2` widget (no xdotool).

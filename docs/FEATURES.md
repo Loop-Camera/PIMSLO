@@ -99,6 +99,13 @@
 - Launch: `python pimslo.py --simulate` or `PIMSLO_SIMULATE=true python pimslo.py`
 - Install deps: `pip install -r requirements-sim.txt`
 
+## Capture Feedback
+
+- **Flash**: Quick full-screen white flash (150ms) on every capture — shutter button or encoder
+- **Instant gallery item**: A placeholder "Processing..." image appears in Gallery within 3-5 seconds of capture
+- **Grid preview**: After cropping, a 2x2 quadrant grid thumbnail replaces the placeholder
+- **Auto-update to GIF**: Gallery auto-refreshes every 3 seconds — when the GIF finishes, the preview transitions to the animated GIF automatically (no need to leave and re-enter Gallery)
+
 ## Rotary Encoder Navigation
 
 The rotary encoder serves dual purpose depending on context:

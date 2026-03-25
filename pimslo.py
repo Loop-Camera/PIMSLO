@@ -1064,6 +1064,19 @@ class PIMSLO(threading.Thread):
         self.green_led_on(0.1)
         print("(process_picture) Starting image processing")
 
+        # Create placeholder PNG immediately so gallery shows the item right away
+        try:
+            placeholder = Image.new('RGB', (960, 720), (20, 20, 30))
+            from PIL import ImageDraw
+            draw = ImageDraw.Draw(placeholder)
+            draw.text((380, 340), "Processing...", fill=(200, 50, 70))
+            draw.text((350, 370), self.filename, fill=(150, 150, 160))
+            placeholder_path = os.path.join(self.video_final_dir, f"{self.filename}.png")
+            placeholder.save(placeholder_path)
+            print(f"(process_picture) Placeholder created: {placeholder_path}")
+        except Exception as e:
+            print(f"(process_picture) Placeholder failed: {e}")
+
         retry_count = 0
         max_retries = 2
 
