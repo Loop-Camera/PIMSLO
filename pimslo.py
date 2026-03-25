@@ -2749,39 +2749,52 @@ class PIMSLO(threading.Thread):
         if not self.has_rotary_encoder:
             return False
         try:
-            time.sleep(0.25)
-            self.current_value = int(self.encoder.position)
+            time.sleep(0.1)
+            raw_pos = self.encoder.position
+            # Handle overflow values from encoder init
+            if raw_pos is None or abs(raw_pos) > 100000:
+                self.previous_value = 0
+                return False
+            self.current_value = int(raw_pos)
+
             with interrupt_lock:
                 interrupted = self.interrupt
             if interrupted:
-                # When a panel is open, encoder changes are ignored for capture
+                # When a panel is open, forward encoder movement to the panel
+                delta = self.current_value - self.previous_value
+                if delta != 0 and hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                    self.window.signals.encoder_moved.emit(delta)
                 self.previous_value = self.current_value
                 return False
+
             # Check encoder button press
             if self.is_button_pressed() and self.allow_capture:
                 self.allow_capture = False
                 print(f"(rotary_encoder) Button press capture: pos={self.current_value}")
-                self.current_value = int(self.encoder.position)
                 self.previous_value = self.current_value
                 self.shutter = False
                 return True
-            # Check for erratic movement (too fast)
-            if abs(self.current_value - self.previous_value) > 34:
-                print(f"(rotary_encoder) Erratic movement, resetting: {self.current_value}")
-                self.current_value = int(self.encoder.position)
+
+            delta = abs(self.current_value - self.previous_value)
+
+            # Ignore erratic jumps (encoder glitch)
+            if delta > 40:
+                print(f"(rotary_encoder) Erratic jump ignored: {self.previous_value} -> {self.current_value}")
                 self.previous_value = self.current_value
                 return False
-            # Check for full revolution (15+ position change)
-            if abs(self.current_value - self.previous_value) >= 15 and self.allow_capture:
+
+            # Full revolution: 10+ position change triggers capture
+            if delta >= 10 and self.allow_capture:
                 self.allow_capture = False
-                print(f"(rotary_encoder) Full revolution capture: {self.previous_value} -> {self.current_value}")
-                self.current_value = int(self.encoder.position)
+                print(f"(rotary_encoder) Full revolution: {self.previous_value} -> {self.current_value}")
                 self.previous_value = self.current_value
                 self.shutter = False
                 return True
+
             # Small movement — wake screen
-            if self.current_value != self.previous_value:
+            if delta > 0:
                 self.update_image(self.current_value, self.previous_value)
+
             return False
         except OSError as e:
             print(f"(rotary_encoder) OSError: {e}")
@@ -3321,8 +3334,9 @@ class PIMSLO(threading.Thread):
         if not SIMULATE:
             subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
 
-        with interrupt_lock:
-            self.interrupt = True
+        # Show capture flash via signal (thread-safe)
+        if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+            self.window.signals.flash_requested.emit()
 
         self.green_led_on(0.1)
         print("(process_picture) Starting image processing")
@@ -3338,6 +3352,27 @@ class PIMSLO(threading.Thread):
                 self.crop_picture(image_buffer)
                 print(f"(process_picture) Crop: {round(time.time()-start_time, 2)}s")
 
+                # Create 2x2 grid preview PNG for gallery (small size for fast loading)
+                try:
+                    quad_paths = [os.path.join(self.pic_dir, f"{self.filename}-{i:04d}.png") for i in range(1, 5)]
+                    if all(os.path.exists(p) for p in quad_paths):
+                        imgs = [Image.open(p) for p in quad_paths]
+                        # Resize each quadrant to 480x360 before stitching
+                        thumb_w, thumb_h = 480, 360
+                        thumbs = [img.resize((thumb_w, thumb_h), Image.LANCZOS) for img in imgs]
+                        grid = Image.new('RGB', (thumb_w * 2, thumb_h * 2))
+                        grid.paste(thumbs[0], (0, 0))
+                        grid.paste(thumbs[1], (thumb_w, 0))
+                        grid.paste(thumbs[2], (0, thumb_h))
+                        grid.paste(thumbs[3], (thumb_w, thumb_h))
+                        preview_path = os.path.join(self.video_final_dir, f"{self.filename}.png")
+                        grid.save(preview_path, quality=80)
+                        print(f"(process_picture) Grid preview saved: {preview_path} ({os.path.getsize(preview_path)//1024}KB)")
+                except Exception as e:
+                    print(f"(process_picture) Grid preview failed: {e}")
+
+                # GIF creation step
+
                 # Step 2: Create GIF
                 self.green_led_on(0.3)
                 print("(process_picture) Creating GIF")
@@ -3351,10 +3386,7 @@ class PIMSLO(threading.Thread):
 
                 self.green_led_on(0.8)
 
-                # Show GIF preview briefly
-                if hasattr(self, 'window'):
-                    self.window.show_gif_preview(self.gif_path)
-                time.sleep(4)
+                # Done
 
                 break  # Success
 
@@ -3363,6 +3395,7 @@ class PIMSLO(threading.Thread):
                 print(f"(process_picture) Error (attempt {retry_count}/{max_retries}): {e}")
                 if retry_count >= max_retries:
                     print("(process_picture) Max retries reached")
+                    pass
 
         # Auto-upload if enabled
         if config.get("auto_upload") == "ON" and self.internet_status:
@@ -3376,11 +3409,8 @@ class PIMSLO(threading.Thread):
             self.cleanup()
         self.led_off()
 
-        # Restore main view
-        if hasattr(self, 'window'):
-            from PyQt5.QtCore import QTimer
-            QTimer.singleShot(0, self.window.close_panel)
-            QTimer.singleShot(100, lambda: self._restore_preview())
+        # No panel to close — process_picture doesn't open a panel
+        # The interrupt flag is cleared so the capture loop continues
 
         self.interrupt = False
         print("(process_picture) Done")

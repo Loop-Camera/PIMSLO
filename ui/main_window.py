@@ -31,6 +31,10 @@ class PimsloSignals(QObject):
     processing_step = pyqtSignal(str)
     error_occurred = pyqtSignal(str)
     capture_complete = pyqtSignal()
+    flash_requested = pyqtSignal()
+    show_processing = pyqtSignal(str)
+    hide_processing = pyqtSignal()
+    encoder_moved = pyqtSignal(int)  # delta: positive=CW, negative=CCW
 
 
 class PimsloMainWindow(QMainWindow):
@@ -65,6 +69,10 @@ class PimsloMainWindow(QMainWindow):
         self.signals.mode_changed.connect(self._on_mode_changed)
         self.signals.gain_updated.connect(self._on_gain_updated)
         self.signals.brightness_updated.connect(self._on_brightness_updated)
+        self.signals.flash_requested.connect(self.show_capture_flash)
+        self.signals.show_processing.connect(self.show_processing_indicator)
+        self.signals.hide_processing.connect(self.hide_processing_indicator)
+        self.signals.encoder_moved.connect(self._on_encoder_moved)
 
         self._setup_ui()
         self._active_panel = None
@@ -193,7 +201,8 @@ class PimsloMainWindow(QMainWindow):
 
     def _show_panel(self, panel_widget, uses_preview=False):
         """Show a panel, hiding main buttons and optionally using the preview area."""
-        self.pimslo.interrupt = True
+        if uses_preview:
+            self.pimslo.interrupt = True
         self._hide_main_buttons()
         self._clear_side_layout()
         self.status_bar.hide()
@@ -222,7 +231,7 @@ class PimsloMainWindow(QMainWindow):
     def _show_color_panel(self):
         panel = ColorPanel(self.pimslo, self)
         panel.closed.connect(self.close_panel)
-        self._show_panel(panel)
+        self._show_panel(panel, uses_preview=False)  # Camera stays visible
 
     def _show_gallery_panel(self):
         panel = GalleryPanel(self.pimslo, self)
@@ -260,6 +269,11 @@ class PimsloMainWindow(QMainWindow):
 
     def _on_brightness_updated(self, text):
         self.status_bar.set_brightness(text)
+
+    def _on_encoder_moved(self, delta):
+        """Forward encoder movement to the active panel if it supports it."""
+        if self._active_panel and hasattr(self._active_panel, 'on_encoder_moved'):
+            self._active_panel.on_encoder_moved(delta)
 
     def _on_gain_toggle(self):
         if hasattr(self.pimslo, 'analog_ctrl'):
@@ -314,12 +328,39 @@ class PimsloMainWindow(QMainWindow):
             self.default_preview_layout.addWidget(fallback)
 
     def show_capture_flash(self):
-        """Brief white flash to indicate capture."""
+        """Quick full-screen white flash to indicate a photo was taken."""
         flash = QWidget(self)
-        flash.setStyleSheet("background-color: rgba(255,255,255,200);")
+        flash.setStyleSheet("background-color: rgba(255,255,255,240);")
         flash.setGeometry(self.rect())
+        flash.raise_()
         flash.show()
+        QTimer.singleShot(80, lambda: flash.setStyleSheet("background-color: rgba(255,255,255,60);"))
         QTimer.singleShot(150, flash.deleteLater)
+
+    def show_processing_indicator(self, text="Processing..."):
+        """Show a processing overlay on the preview area."""
+        if hasattr(self, '_processing_label'):
+            self._processing_label.deleteLater()
+        self._processing_label = QLabel(text)
+        self._processing_label.setAlignment(Qt.AlignCenter)
+        self._processing_label.setStyleSheet(
+            f"color: {ACCENT_BRIGHT}; font-size: 20px; font-weight: bold; "
+            f"background: rgba(10,10,10,180); padding: 20px; border-radius: 8px;"
+        )
+        self._processing_label.setParent(self.preview_container)
+        self._processing_label.setGeometry(
+            self.preview_container.width() // 2 - 150,
+            self.preview_container.height() // 2 - 30,
+            300, 60
+        )
+        self._processing_label.show()
+        self._processing_label.raise_()
+
+    def hide_processing_indicator(self):
+        """Remove the processing overlay."""
+        if hasattr(self, '_processing_label'):
+            self._processing_label.deleteLater()
+            del self._processing_label
 
     def show_gif_preview(self, gif_path):
         """Show a captured GIF in the preview area."""

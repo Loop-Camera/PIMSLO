@@ -99,6 +99,16 @@
 - Launch: `python pimslo.py --simulate` or `PIMSLO_SIMULATE=true python pimslo.py`
 - Install deps: `pip install -r requirements-sim.txt`
 
+## Rotary Encoder Navigation
+
+The rotary encoder serves dual purpose depending on context:
+
+- **Main view**: Full rotation (10+ position change) triggers photo capture. Button press also triggers capture.
+- **Gallery panel**: CW rotation moves selection down (next file), CCW moves up (previous file). Preview updates as you navigate.
+- **Other panels**: Encoder movement is tracked but doesn't trigger capture while panels are open.
+
+The encoder communicates with the UI via Qt signals (`encoder_moved`) for thread-safe gallery navigation.
+
 ## UI Screen Walkers
 
 Automated test scripts that walk through every screen and take screenshots:

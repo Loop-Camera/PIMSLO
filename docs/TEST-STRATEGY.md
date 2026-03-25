@@ -123,6 +123,32 @@ Same tests as simulation PLUS:
 - Sync error handling against actual hardware state (USB, Drive mount)
 - Test results logged to `/tmp/pimslo_real_screenshots/test_results.txt`
 
+### Gallery Refresh Test
+
+```bash
+pm2 stop pimslo
+DISPLAY=:0 python3 tests/test_gallery_refresh.py
+# Screenshots + log saved to /tmp/pimslo_gallery_refresh_test/
+```
+
+Captures a real photo, opens Gallery, monitors every 5 seconds for 60 seconds to verify:
+- New item appears with ⏳ indicator
+- Preview shows "Processing..." while GIF is being created
+- ⏳ removed and preview transitions to animated GIF when complete
+
+### Encoder Gallery Navigation Test
+
+```bash
+DISPLAY=:0 python3 tests/test_encoder_gallery.py
+```
+
+Simulates rotary encoder movement while Gallery is open:
+- CW rotation moves selection to next item
+- CCW rotation moves to previous item
+- Multiple rotations move multiple items
+- Boundary check: can't scroll past first/last item
+- After closing gallery, encoder returns to capture mode
+
 ## Adding New Tests
 
 1. **Mock tests**: Add to existing files or create new `tests/test_*.py` files. Mark with `@pytest.mark.mock`.

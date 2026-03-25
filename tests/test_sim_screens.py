@@ -145,7 +145,10 @@ def run_all_tests(p, w):
         check("Saturation unchecked", not p.saturation_state)
         check("Contrast unchecked", not p.contrast_state)
         check("Sharpness unchecked", not p.sharpness_state)
-        check("Sat slider hidden after uncheck", not panel.sat_slider.isVisible())
+        check("Sat slider disabled after uncheck", not panel.sat_slider.isEnabled())
+
+        # Color panel should NOT take over preview (camera stays visible)
+        check("Preview stays on default (camera)", w.preview_stack.currentWidget() == w.default_preview)
 
         screenshot(w, '03c_color_all_disabled')
 
@@ -339,6 +342,60 @@ def run_all_tests(p, w):
         p.shutter = False  # Reset
     except Exception as e:
         check("Shutter NO CRASH", False, str(e))
+
+    # ===== 8b. SIMULATED ENCODER =====
+    print("\n[8b] Simulated Rotary Encoder")
+    try:
+        # Test that rotary_encoder_full_revolution handles overflow values
+        p.has_rotary_encoder = True
+        from unittest.mock import MagicMock
+        mock_encoder = MagicMock()
+        mock_encoder.position = -2147483648  # Overflow value from real hardware
+        p.encoder = mock_encoder
+        p.previous_value = 0
+        p.current_value = 0
+        p.allow_capture = True
+        result = p.rotary_encoder_full_revolution()
+        check("Encoder overflow handled (no crash)", True)
+        check("Overflow returns False", result is False)
+
+        # Test normal small movement (no capture)
+        mock_encoder.position = 5
+        p.previous_value = 0
+        p.allow_capture = True
+        result = p.rotary_encoder_full_revolution()
+        check("Small movement: no capture", result is False)
+
+        # Test full revolution (10+ change)
+        mock_encoder.position = 15
+        p.previous_value = 0
+        p.allow_capture = True
+        p.interrupt = False
+        result = p.rotary_encoder_full_revolution()
+        check("Full revolution triggers capture", result is True)
+
+        # Test that interrupt blocks capture
+        mock_encoder.position = 40
+        p.previous_value = 20
+        p.allow_capture = True
+        p.interrupt = True
+        result = p.rotary_encoder_full_revolution()
+        check("Interrupt blocks capture", result is False)
+        p.interrupt = False
+
+        # Test encoder button press
+        mock_button = MagicMock()
+        mock_button.value = False  # Pressed = not value
+        p.rotary_encoder_button = mock_button
+        p.allow_capture = True
+        mock_encoder.position = 40
+        p.previous_value = 40
+        result = p.rotary_encoder_full_revolution()
+        check("Button press triggers capture", result is True)
+
+    except Exception as e:
+        check("Encoder simulation NO CRASH", False, str(e))
+        import traceback; traceback.print_exc()
 
     # ===== 9. PANEL CYCLING (open/close all rapidly) =====
     print("\n[9] Panel Cycling — open/close all panels rapidly")
