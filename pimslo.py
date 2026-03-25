@@ -343,6 +343,8 @@ class PIMSLO(threading.Thread):
             import tempfile
             self.video_final_dir = os.path.join(tempfile.gettempdir(), 'pimslo_sim', 'Videos', 'final')
             os.makedirs(self.video_final_dir, exist_ok=True)
+            from simulation import generate_sample_gallery
+            generate_sample_gallery(self.video_final_dir, count=5)
         else:
             self.video_final_dir = "/home/pi/Videos/final"
         self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
@@ -928,8 +930,12 @@ class PIMSLO(threading.Thread):
         if hasattr(self, 'loading_box'):
             self.loading_box.destroy()
             del self.loading_box
-        if hasattr(self, 'preview_picture'):
-            self.preview_picture.hide()
+        if hasattr(self, 'preview_picture') and self.preview_picture:
+            try:
+                self.preview_picture.destroy()
+            except Exception:
+                pass
+            self.preview_picture = None
         self.hide_clearbtn()
         
         # Destroy the gallery window

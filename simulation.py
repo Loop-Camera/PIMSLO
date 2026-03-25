@@ -240,6 +240,61 @@ class MockLibcameraControls:
 
 # --- Test Image Generator ---
 
+def generate_sample_gallery(video_final_dir, count=5):
+    """Generate sample GIF and PNG files for the simulation gallery.
+
+    Creates small animated GIFs and preview PNGs so Gallery, Sync, and
+    preview screens have content to display.
+    """
+    from PIL import Image, ImageDraw
+    import struct
+    os.makedirs(video_final_dir, exist_ok=True)
+
+    colors = [
+        [(200, 60, 60), (60, 200, 60)],
+        [(60, 60, 200), (200, 200, 60)],
+        [(200, 60, 200), (60, 200, 200)],
+        [(100, 180, 100), (180, 100, 180)],
+        [(220, 140, 40), (40, 140, 220)],
+    ]
+
+    for i in range(min(count, len(colors))):
+        name = f"PIMSLO{i + 1:06d}"
+        gif_path = os.path.join(video_final_dir, f"{name}.gif")
+        png_path = os.path.join(video_final_dir, f"{name}.png")
+
+        if os.path.exists(gif_path):
+            continue
+
+        # Create frames for an animated GIF
+        frames = []
+        for c in colors[i]:
+            frame = Image.new('RGB', (480, 320), c)
+            draw = ImageDraw.Draw(frame)
+            # Add some visual interest
+            draw.rectangle([20, 20, 460, 300], outline=(255, 255, 255), width=2)
+            try:
+                draw.text((140, 130), f"Sample {i + 1}", fill=(255, 255, 255))
+                draw.text((160, 160), "SIM", fill=(255, 255, 255))
+            except Exception:
+                pass
+            frames.append(frame)
+
+        # Save as animated GIF
+        frames[0].save(
+            gif_path,
+            save_all=True,
+            append_images=frames[1:],
+            duration=300,
+            loop=0
+        )
+
+        # Save first frame as PNG preview
+        frames[0].save(png_path)
+
+    print(f"[SIMULATION] Generated {count} sample gallery files in {video_final_dir}")
+
+
 def generate_test_image():
     """Generate a 4656x3496 test image simulating quad camera capture."""
     from PIL import Image, ImageDraw

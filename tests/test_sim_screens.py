@@ -94,20 +94,47 @@ def walk_screens(p):
     app.update()
     time.sleep(0.5)
 
-    # 3. Gallery
+    # 3. Gallery (with sample files)
     print("3. Gallery")
     p.gallery_btn_function()
     app.update()
     time.sleep(0.5)
-    take_screenshot(app, '03_gallery')
-    time.sleep(0.5)
+    take_screenshot(app, '03_gallery_list')
+
+    # Navigate gallery
+    if hasattr(p, 'file_listbox') and p.file_listbox and p.file_listbox.items:
+        print("   - Gallery has files, navigating...")
+        take_screenshot(app, '03b_gallery_first_item')
+
+        # Next file
+        print("   - Next file")
+        p.next_file()
+        app.update()
+        time.sleep(0.3)
+        take_screenshot(app, '03c_gallery_next')
+
+        # Next again
+        p.next_file()
+        app.update()
+        time.sleep(0.3)
+        take_screenshot(app, '03d_gallery_next2')
+
+        # Previous
+        print("   - Previous file")
+        p.previous_file()
+        app.update()
+        time.sleep(0.3)
+        take_screenshot(app, '03e_gallery_prev')
+    else:
+        print("   - Gallery empty (no sample files)")
+        take_screenshot(app, '03b_gallery_empty')
 
     # Close gallery
     p.close_gallery()
     app.update()
     time.sleep(0.5)
 
-    # 4. Sync
+    # 4. Sync (should show file count from sample gallery)
     print("4. Sync")
     p.sync_btn_function()
     app.update()
