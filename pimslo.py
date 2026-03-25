@@ -115,7 +115,9 @@ if SIMULATE:
         "gif_framerate": 6, "loop_count": 0,
         "resolution": [1920, 1080], "vid_framerate": 15,
         "format": "gif", "parralax_strength": "Normal",
-        "photo_number": 1, "raws": True, "auto_upload": "ON"
+        "photo_number": 1, "raws": True, "auto_upload": "ON",
+        "screen_timeout": 90, "encoder_sensitivity": 10,
+        "focus_mode": "continuous"
     }
 else:
     default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
@@ -219,7 +221,7 @@ class PIMSLO(threading.Thread):
         if not SIMULATE:
             time.sleep(4)
             os.popen("DISPLAY=:0 xset dpms force on").read()
-            os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
+            # Screen timeout applied after config loads (see end of __init__)
         self.debug = True
         self.config = None
         # Check to see if there is a config file, if not, use the defaults
@@ -418,6 +420,15 @@ class PIMSLO(threading.Thread):
         GPIO.setmode(GPIO.BCM)
         # GPIO 17 is set as an input and uses the internal pull-down resistor
         GPIO.setup(17, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
+        # Apply screen timeout from config
+        if not SIMULATE:
+            timeout = self.config.get("screen_timeout", 90)
+            os.popen(f"DISPLAY=:0 xset dpms {timeout} {timeout} {timeout}").read()
+            print(f"(init) Screen timeout set to {timeout}s")
+
+        # Store encoder sensitivity from config
+        self.encoder_threshold = self.config.get("encoder_sensitivity", 10)
+
         print("Setup Complete")
     
     # Function to create the filename
@@ -711,24 +722,47 @@ class PIMSLO(threading.Thread):
                         ctrls.Sharpness = getattr(self, '_sharpness_val', 1)
                     else:
                         ctrls.Sharpness = 1
-                    if 'AfMode' not in self.picam2.camera_controls:
-                        pass
-                    else:
-                        ctrls.AfMode = libcamera.controls.AfModeEnum.Continuous
-                        ctrls.AfSpeed = libcamera.controls.AfSpeedEnum.Fast
+                    if 'AfMode' in self.picam2.camera_controls:
+                        focus_mode = getattr(self, '_focus_mode', 'continuous')
+                        if focus_mode == 'manual':
+                            ctrls.AfMode = libcamera.controls.AfModeEnum.Manual
+                            lens_pos = getattr(self, '_lens_position', 0.0)
+                            ctrls.LensPosition = lens_pos
+                        else:
+                            ctrls.AfMode = libcamera.controls.AfModeEnum.Continuous
+                            ctrls.AfSpeed = libcamera.controls.AfSpeedEnum.Fast
                     controls_thread = threading.Thread(
                         target=self.controls_wrapper, args=(ctrls,))
                     controls_thread.start()
                     controls_thread.join(timeout=3)
 
-            # Capture triggered
+            # Capture triggered — capture image then queue processing in background
             print("(pic_preview) Shutter triggered, capturing...")
             start_time = time.time()
             captured_image = self.capture_wrapper()
             capture_time = round(time.time() - start_time, 2)
             print(f"(pic_preview) Capture time: {capture_time}s")
-            self.process_picture(captured_image)
-            time.sleep(1)
+
+            # Save references for background processing
+            _filename = self.filename
+            _pic_dir = self.pic_dir
+            _video_final_dir = self.video_final_dir
+
+            # Process in background thread — capture loop returns immediately
+            def _bg_process(img, fn, pd, vfd):
+                self.filename = fn
+                self.pic_dir = pd
+                self.video_final_dir = vfd
+                self.process_picture(img)
+
+            bg = threading.Thread(
+                target=_bg_process,
+                args=(captured_image, _filename, _pic_dir, _video_final_dir),
+                daemon=True
+            )
+            bg.start()
+            print("(pic_preview) Processing queued in background, ready for next capture")
+            time.sleep(0.5)  # Brief pause before next capture cycle
 
     # _sim_pic_preview removed — simulation now uses _sim_capture_loop + PyQt5 SimPreviewWidget
 
@@ -771,8 +805,15 @@ class PIMSLO(threading.Thread):
 
             self.allow_capture = False
             test_image = generate_test_image()
-            self.process_picture(test_image)
-            time.sleep(1)
+            _fn = self.filename
+            _pd = self.pic_dir
+            _vfd = self.video_final_dir
+            threading.Thread(
+                target=lambda: self.process_picture(test_image),
+                daemon=True
+            ).start()
+            print("(sim_capture) Processing queued, ready for next capture")
+            time.sleep(0.5)
                 
     def setup_gpio(self):
         try:
@@ -997,8 +1038,9 @@ class PIMSLO(threading.Thread):
                 self.previous_value = self.current_value
                 return False
 
-            # Full revolution: 10+ position change triggers capture
-            if delta >= 10 and self.allow_capture:
+            # Full revolution: threshold position change triggers capture
+            threshold = getattr(self, 'encoder_threshold', 10)
+            if delta >= threshold and self.allow_capture:
                 self.allow_capture = False
                 print(f"(rotary_encoder) Full revolution: {self.previous_value} -> {self.current_value}")
                 self.previous_value = self.current_value

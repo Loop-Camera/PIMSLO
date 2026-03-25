@@ -74,9 +74,18 @@
 - **RaspAP wireless AP** (SSID: Pimslo, password: pimslo123)
 - **mDNS** via avahi-daemon ({hostname}.local)
 
+## Background Photo Processing
+
+Photos are processed entirely in the background, allowing rapid-fire capture:
+- Press shutter → flash → camera immediately returns to preview
+- Processing (crop + GIF creation) happens in a background thread
+- Gallery shows "Processing..." placeholder within 3-5 seconds
+- Multiple captures can be queued — each processes in order
+- No waiting between shots
+
 ## Configuration
 
-9 configurable parameters stored in `~/.config/PIMSLO/pimslo.conf`:
+12 configurable parameters stored in `~/.config/PIMSLO/pimslo.conf`:
 
 | Parameter | Values | Default |
 |-----------|--------|---------|
@@ -89,6 +98,9 @@
 | loop_count | 0-30 (0=infinite) | 0 |
 | raws | true/false | true |
 | auto_upload | ON/OFF | ON |
+| screen_timeout | 30-300 seconds | 90 |
+| encoder_sensitivity | 5-25 steps | 10 |
+| focus_mode | continuous/manual | continuous |
 
 ## Simulation Mode
 
