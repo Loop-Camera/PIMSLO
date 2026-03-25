@@ -8,6 +8,14 @@ import shutil
 import glob
 import socket
 import re
+
+# Simulation mode - must be checked before hardware imports
+SIMULATE = '--simulate' in sys.argv or os.environ.get('PIMSLO_SIMULATE', '').lower() == 'true'
+if SIMULATE:
+    from simulation import install_mocks, generate_test_image
+    install_mocks()
+    print("[SIMULATION MODE] Hardware mocks installed")
+
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
@@ -35,6 +43,22 @@ global BATTERY
 interrupt_lock = threading.Lock()
 
 PIMSLO_CONFIG_FILE = '/home/pi/.config/PIMSLO/pimslo.conf'
+
+if SIMULATE:
+    import tempfile as _tempfile
+    _sim_base = os.path.join(_tempfile.gettempdir(), 'pimslo_sim')
+    _sim_config_dir = os.path.join(_sim_base, '.config', 'PIMSLO')
+    os.makedirs(_sim_config_dir, exist_ok=True)
+    PIMSLO_CONFIG_FILE = os.path.join(_sim_config_dir, 'pimslo.conf')
+    if not os.path.exists(PIMSLO_CONFIG_FILE):
+        import json as _json
+        with open(PIMSLO_CONFIG_FILE, 'w') as _f:
+            _json.dump({
+                "gif_framerate": 6, "loop_count": 0,
+                "resolution": [1920, 1080], "vid_framerate": 15,
+                "format": "gif", "parralax_strength": "Normal",
+                "photo_number": 1, "raws": True, "auto_upload": "ON"
+            }, _f, indent=4)
 
 # Your provided functions for reading and saving JSON
 def read_file(path):
@@ -85,7 +109,15 @@ def read_and_increment_photo_number(config):
 
 
 # Local Config File
-default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
+if SIMULATE:
+    default_config = {
+        "gif_framerate": 6, "loop_count": 0,
+        "resolution": [1920, 1080], "vid_framerate": 15,
+        "format": "gif", "parralax_strength": "Normal",
+        "photo_number": 1, "raws": True, "auto_upload": "ON"
+    }
+else:
+    default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
 
 def extract_number(file):
@@ -183,9 +215,10 @@ def preform_crop(args):
 class PIMSLO(threading.Thread):
     def __init__(self):
         super().__init__()
-        time.sleep(4)
-        os.popen("DISPLAY=:0 xset dpms force on").read()
-        os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
+        if not SIMULATE:
+            time.sleep(4)
+            os.popen("DISPLAY=:0 xset dpms force on").read()
+            os.popen("DISPLAY=:0 xset dpms 90 90 90").read()
         self.debug = True
         self.config = None
         # Check to see if there is a config file, if not, use the defaults
@@ -257,14 +290,15 @@ class PIMSLO(threading.Thread):
                 # Validate photo_number
                 try:
                     photo_num = int(pimslo_config.get('photo_number', 0))
-                    # look at folder names in /home/Pictures/raw and get the highest number
-                    # it makes sure that if there is an error in the config
-                    # no files get overwritten
-                    folder_names = os.listdir("/home/pi/Pictures/raw")
-                    folder_names.sort(key=extract_number)
-                    highest_number = int(folder_names[-1].split(get_hostname())[1])
-                    if highest_number > photo_num:
-                        photo_num = highest_number + 1
+                    if not SIMULATE:
+                        # look at folder names in /home/Pictures/raw and get the highest number
+                        # it makes sure that if there is an error in the config
+                        # no files get overwritten
+                        folder_names = os.listdir("/home/pi/Pictures/raw")
+                        folder_names.sort(key=extract_number)
+                        highest_number = int(folder_names[-1].split(get_hostname())[1])
+                        if highest_number > photo_num:
+                            photo_num = highest_number + 1
 
                     if 0 < photo_num <= 1000000:
                         self.config["photo_number"] = photo_num
@@ -347,9 +381,10 @@ class PIMSLO(threading.Thread):
             self.cleanup()
         
         self.app = App(title="PIMSLO", bg="black", width=1280, height=960)
-        # Make application fullscreen and remove the cursor
-        self.app.tk.attributes("-fullscreen", True)
-        self.app.tk.config(cursor="none")
+        if not SIMULATE:
+            # Make application fullscreen and remove the cursor
+            self.app.tk.attributes("-fullscreen", True)
+            self.app.tk.config(cursor="none")
 
         # Create the I2C bus
         try:
@@ -1530,6 +1565,15 @@ class PIMSLO(threading.Thread):
             self.start_wifi_details_window()
 
     def wifi_check(self):
+        if SIMULATE:
+            self.wifi_status = True
+            self.internet_status = False
+            self.host = "PIMSLO-SIM"
+            self.ip_address = "127.0.0.1"
+            self.ssid = "Simulation"
+            while True:
+                time.sleep(45)
+            return
         while True:
             with interrupt_lock:
                 interrupted = self.interrupt
@@ -1564,6 +1608,10 @@ class PIMSLO(threading.Thread):
             time.sleep(45)
         
     def gpio_switch(self):
+        if SIMULATE:
+            while True:
+                time.sleep(1.25)
+            return
         try:
             while True:
                 with interrupt_lock:
@@ -2025,7 +2073,10 @@ class PIMSLO(threading.Thread):
     def update_battery_text(self):
         time.sleep(5)
         while True:
-            self.battery.text = get_battery()
+            if SIMULATE:
+                self.battery.text = "BATTERY: 75% (SIM)"
+            else:
+                self.battery.text = get_battery()
             time.sleep(5)
 
     def check_wifi(self):
@@ -2084,6 +2135,9 @@ class PIMSLO(threading.Thread):
         self.picam2.set_controls(ctrls)
         
     def pic_preview(self):
+        if SIMULATE:
+            self._sim_pic_preview()
+            return
         self.picam2 = Picamera2()
         print("(pic_preview) Picam2 Initialized")
         print("(pic_preview) Picam2 Configuration:")
@@ -2240,7 +2294,40 @@ class PIMSLO(threading.Thread):
                     ['xdotool', 'windowminimize', self.window_id])
                 self.process_picture(captured_image)
                 time.sleep(1.5)
-        
+
+    def _sim_pic_preview(self):
+        """Simulation mode: show placeholder, wait for shutter, generate test image."""
+        from guizero import Text
+        placeholder_path = os.path.join(os.path.dirname(__file__), 'assets', 'background.png')
+        sim_label = Text(self.preview_area, text="[SIMULATION MODE]\nClick shutter to capture",
+                        color="white", size=16, grid=[1, 1])
+
+        while True:
+            time.sleep(0.5)
+            self.create_filename()
+            self.setup_directories()
+            self.button_1.image = "./assets/imgs/red-0.png"
+            self.shutter = False
+            self.allow_capture = True
+            self.current_value = 0
+            self.previous_value = 0
+
+            while not self.shutter:
+                time.sleep(0.25)
+                with interrupt_lock:
+                    interrupted = self.interrupt
+                if interrupted and not self.shutter:
+                    continue
+
+            self.allow_capture = False
+            self.button_1.image = "./assets/imgs/red-100.png"
+            sim_label.value = "[SIMULATION MODE]\nProcessing..."
+            self.app.update()
+            test_image = generate_test_image()
+            sim_label.value = "[SIMULATION MODE]\nClick shutter to capture"
+            self.process_picture(test_image)
+            time.sleep(1)
+
     def run(self):
         self.initialize_main_menu()
         self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
@@ -2406,11 +2493,21 @@ class PIMSLO(threading.Thread):
             self.pixel.brightness = 0
         
     def setup_directories(self):
-        self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
-        self.pic_dir_path = f"/home/pi/Pictures/raw"
-        self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
-        self.originals_folder = "/home/pi/Pictures/originals"
-        self.originals_dir = f"{self.originals_folder}/{self.filename}"
+        if SIMULATE:
+            import tempfile
+            base = os.path.join(tempfile.gettempdir(), 'pimslo_sim')
+            self.pic_dir = os.path.join(base, 'Pictures', 'raw', self.filename)
+            self.pic_dir_path = os.path.join(base, 'Pictures', 'raw')
+            self.video_raw_dir = os.path.join(base, 'Videos', 'raw', self.filename)
+            self.originals_folder = os.path.join(base, 'Pictures', 'originals')
+            self.originals_dir = os.path.join(self.originals_folder, self.filename)
+            self.video_final_dir = os.path.join(base, 'Videos', 'final')
+        else:
+            self.pic_dir = f"/home/pi/Pictures/raw/{self.filename}"
+            self.pic_dir_path = f"/home/pi/Pictures/raw"
+            self.video_raw_dir = f"/home/pi/Videos/raw/{self.filename}"
+            self.originals_folder = "/home/pi/Pictures/originals"
+            self.originals_dir = f"{self.originals_folder}/{self.filename}"
         os.makedirs(self.originals_dir, exist_ok=True)
         os.makedirs(self.pic_dir, exist_ok=True)
         os.makedirs(self.video_raw_dir, exist_ok=True)
@@ -2497,8 +2594,18 @@ class PIMSLO(threading.Thread):
         sys.exit(0)
         
     def cleanup(self):
-        subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
-        subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
+        if SIMULATE:
+            import tempfile
+            base = os.path.join(tempfile.gettempdir(), 'pimslo_sim')
+            raw_dir = os.path.join(base, 'Pictures', 'raw')
+            vid_dir = os.path.join(base, 'Videos', 'raw')
+            if os.path.exists(raw_dir):
+                shutil.rmtree(raw_dir, ignore_errors=True)
+            if os.path.exists(vid_dir):
+                shutil.rmtree(vid_dir, ignore_errors=True)
+        else:
+            subprocess.run(f"rm -rf /home/pi/Pictures/raw/*", shell=True)
+            subprocess.run(f"rm -rf /home/pi/Videos/raw/*", shell=True)
 
     def is_button_pressed(self):
         if self.has_rotary_encoder:
@@ -3293,7 +3400,8 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
     
     def process_picture(self, image_buffer):
-        subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
+        if not SIMULATE:
+            subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
         # check to see if self.pic_path exists. If not, return
         # if not self.pic_path or not os.path.exists(self.pic_path):
         #     return
@@ -3590,21 +3698,21 @@ class PIMSLO(threading.Thread):
 
 if __name__ == '__main__':
     try:
-        print("Running PIMSLO Application")
-        # Close any lingering instance of libcamera-vid/still
-        subprocess.Popen(['pkill', 'libcamera-vid']).wait()
-        subprocess.Popen(['pkill', 'libcamera-still']).wait()
-        # Close any lingering instance of ffmpeg
-        subprocess.Popen(['pkill', 'ffmpeg']).wait()
+        if SIMULATE:
+            print("[SIMULATION MODE] Starting PIMSLO GUI without hardware")
+        else:
+            print("Running PIMSLO Application")
+            subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+            subprocess.Popen(['pkill', 'libcamera-still']).wait()
+            subprocess.Popen(['pkill', 'ffmpeg']).wait()
         pimslo = PIMSLO()
         pimslo.run()
     except KeyboardInterrupt:
         print("CTRL+C Pressed (Keyboard Interrupt)")
-        # Close any lingering instance of libcamera-vid/still
-        subprocess.Popen(['pkill', 'libcamera-vid']).wait()
-        subprocess.Popen(['pkill', 'libcamera-still']).wait()
-        # Close any lingering instance of ffmpeg
-        subprocess.Popen(['pkill', 'ffmpeg']).wait()
-        print("Closed libcamera-vid/still, ffmpeg, and exiting...")
+        if not SIMULATE:
+            subprocess.Popen(['pkill', 'libcamera-vid']).wait()
+            subprocess.Popen(['pkill', 'libcamera-still']).wait()
+            subprocess.Popen(['pkill', 'ffmpeg']).wait()
+        print("Exiting...")
         sys.exit(0)
     

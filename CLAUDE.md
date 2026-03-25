@@ -30,6 +30,26 @@ DISPLAY=:0 python3 /home/pi/PIMSLO/pimslo.py  # Set self.debug = True in code
 
 # Manual GIF/video creation from captured images
 python manual-gif.py -i input.png -g output.gif -m output.mp4
+
+# Simulation mode (run GUI without hardware, works on any computer)
+python3 pimslo.py --simulate
+# or
+PIMSLO_SIMULATE=true python3 pimslo.py
+
+# Install simulation dependencies on non-Pi machines
+pip install -r requirements-sim.txt
+```
+
+### Running Tests
+```bash
+# Mock tests (run anywhere, no hardware needed)
+python3 -m pytest tests/ -m mock -v
+
+# Hardware tests (Pi only, some skip if hardware is busy)
+DISPLAY=:0 python3 -m pytest tests/ -m hardware -v
+
+# All tests
+DISPLAY=:0 python3 -m pytest tests/ -v
 ```
 
 ### Installation and Configuration
@@ -396,3 +416,57 @@ pm2 status
 - Maintain thread safety with proper locking
 - Clean up resources (files, processes) after use
 - Validate all user inputs and configuration values
+
+## Testing Workflow (REQUIRED after feature development)
+
+After completing any significant feature work, you MUST run tests before considering the work done:
+
+1. **Stop the PIMSLO application** (if running):
+   ```bash
+   pm2 stop pimslo.sh
+   ```
+
+2. **Run mock tests** (should always pass):
+   ```bash
+   python3 -m pytest tests/ -m mock -v
+   ```
+
+3. **Run hardware tests** (with app stopped so camera is free):
+   ```bash
+   DISPLAY=:0 python3 -m pytest tests/ -m hardware -v
+   ```
+
+4. **Run all tests together**:
+   ```bash
+   DISPLAY=:0 python3 -m pytest tests/ -v
+   ```
+
+5. **Test simulation mode** (verify GUI launches and is interactive):
+   ```bash
+   DISPLAY=:0 python3 pimslo.py --simulate
+   ```
+
+6. **Restart the PIMSLO application**:
+   ```bash
+   pm2 restart pimslo.sh
+   ```
+
+7. **Before committing**, restart the PM2 app and verify it still works:
+   ```bash
+   pm2 restart pimslo.sh
+   pm2 logs pimslo --lines 30 --nostream  # Check for errors after ~10 seconds
+   pm2 status                              # Confirm status is "online"
+   ```
+
+If any tests fail or the app doesn't start properly, fix the issues before committing. Never commit code that breaks the running application. Adding or adapting tests for new features is encouraged and expected. The test suite should grow alongside the codebase.
+
+## Simulation Mode
+
+PIMSLO supports a simulation mode for UI development on non-Pi machines:
+
+- **Launch**: `python pimslo.py --simulate` or set `PIMSLO_SIMULATE=true`
+- **What it does**: Mocks all hardware (camera, GPIO, I2C, ADC, NeoPixel) via `simulation.py`
+- **File paths**: Redirected to OS temp directory (`$TMPDIR/pimslo_sim/`)
+- **Camera**: Generates a colored test pattern image when shutter is pressed
+- **Dependencies**: `pip install -r requirements-sim.txt` (guizero, Pillow, qrcode, psutil)
+- **Key file**: `simulation.py` contains all mock classes and `install_mocks()`

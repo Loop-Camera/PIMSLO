@@ -19,10 +19,14 @@ PIMSLO is a stereoscopic camera device that uses 4 camera lenses to create capti
 - USB and cloud sync options for transferring files
 - Customizable image settings like parallax strength, resolution, loop count, and framerate
 - Wireless access point for configuration and file transfer
+- QR code sharing for Google Drive uploads
+- Simulation mode for UI development without hardware
+
+See [docs/FEATURES.md](docs/FEATURES.md) for the complete feature list.
 
 ## Hardware
 
-![CIRCUIT](assets/hardware.png) 
+![CIRCUIT](assets/hardware.png)
 - Raspberry Pi 4B (2GB minimum)
 - Arducam Quad Camera Module (16MP)
 - Arducam Flex Cable Kit (x2)
@@ -36,41 +40,12 @@ PIMSLO is a stereoscopic camera device that uses 4 camera lenses to create capti
 - 3D Printed Rotary Encoder Handle
 - Adafruit ADC1115 16-bit ADC
 
-## Rclone Setup
-
-PIMSLO uses Rclone to sync files to a remote storage service like Google Drive. To set up Rclone:
-
-1. Create a copy of the `rclone.conf.sample` file in the `config` directory and rename it to `rclone.conf`:
-   ```bash
-   cp config/rclone.conf.sample config/rclone.conf
-   ```
-
-2. Open the `rclone.conf` file and add your remote storage configuration. For example, to set up Google Drive:
-   ```
-   [PIMSLO]
-   type = drive
-   client_id = your_client_id
-   client_secret = your_client_secret
-   scope = drive
-   token = {"access_token":"your_access_token","token_type":"Bearer","refresh_token":"your_refresh_token","expiry":"2023-06-10T12:34:56.789012345Z"}
-   ```
-
-   Replace `your_client_id`, `your_client_secret`, and the token values with your actual Google Drive API credentials.
-
-3. Save the `rclone.conf` file.
-
-4. The install script will copy the `rclone.conf` file to the appropriate location (`/home/pi/.config/rclone/`) during the setup process.
-
-Note: Make sure to keep your `rclone.conf` file secure and do not share it publicly, as it contains sensitive information for accessing your remote storage.
-
-For more information on configuring Rclone, refer to the [official Rclone documentation](https://rclone.org/docs/).
-
 ## Setup
 
 1. 3D print the case and assemble the hardware components
 2. Install the required software dependencies by running:
    ```bash
-   sudo bash .INSTALL.sh
+   sudo bash INSTALL.sh
    ```
 
 ## Usage
@@ -86,6 +61,35 @@ Alternatively, you can run the application manually:
 ```bash
 DISPLAY=:0 python3 /home/pi/PIMSLO/pimslo.py
 ```
+
+### Simulation Mode
+
+Run the full PIMSLO GUI on any computer without Raspberry Pi hardware:
+
+```bash
+# Install simulation dependencies (non-Pi machines only)
+pip install -r requirements-sim.txt
+
+# Launch simulation
+python3 pimslo.py --simulate
+```
+
+All hardware (camera, GPIO, I2C, ADC, NeoPixel) is mocked. Pressing the shutter generates a colored test pattern image and runs the full GIF processing pipeline. File paths are redirected to your OS temp directory.
+
+### Testing
+
+```bash
+# Mock tests (run anywhere, no hardware needed)
+python3 -m pytest tests/ -m mock -v
+
+# Hardware tests (Raspberry Pi only)
+DISPLAY=:0 python3 -m pytest tests/ -m hardware -v
+
+# All tests
+DISPLAY=:0 python3 -m pytest tests/ -v
+```
+
+See [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md) for the full testing guide.
 
 ### Web Interface
 
@@ -103,31 +107,47 @@ You should be able to reach the device at `10.0.1.2` on Windows or `10.0.0.2` on
 
 ### Manually Creating GIFs/MP4s
 
-To manually create GIFs or MP4s from an image:
 ```bash
 python manual-gif.py -i my_image.png
-python manual-gif.py -g my_output.gif -m my_output.mp4
-```
-
-To create an MP4 from a GIF:
-```bash
-ffmpeg -hide_banner -loglevel error -stream_loop 9 -i {INPUT}.gif -c:v libx264 -crf 18 -pix_fmt yuv420p {OUTPUT}.mp4
+python manual-gif.py -i my_image.png -g output.gif -m output.mp4 -p 0.2 -f 6
 ```
 
 ## Configuration
 
-PIMSLO settings can be configured via the `pimslo.conf` file located at `~/.config/PIMSLO/pimslo.conf`. Available settings include:
+PIMSLO settings are stored in `~/.config/PIMSLO/pimslo.conf`:
 
-- `parralax_strength`: Parallax effect strength (None, Low, Normal, High)
-- `resolution`: Image resolution ([1920, 1080] or [1280, 720])
-- `format`: Output format (gif or mp4)
-- `vid_framerate`: Video framerate (1-30)
-- `gif_framerate`: GIF framerate (1-30)
-- `loop_count`: Number of loops for GIFs (1-30)
-- `photo_number`: Starting photo number (1-1000000)
-- `raws`: Keep raw image files (true or false)
-- `auto_upload`: Enable auto-upload to Google Drive (ON or OFF)
-- `drive_location`: Google Drive folder location to Upload Pictures to
+| Setting | Values | Default |
+|---------|--------|---------|
+| parralax_strength | None, Low, Normal, High | Normal |
+| resolution | [1920,1080] or [1280,720] | [1920,1080] |
+| format | gif, mp4 | gif |
+| vid_framerate | 1-30 | 15 |
+| gif_framerate | 1-30 | 6 |
+| loop_count | 0-30 (0=infinite) | 0 |
+| photo_number | 1-1000000 | 1 |
+| raws | true, false | true |
+| auto_upload | ON, OFF | ON |
+
+## Rclone Setup
+
+PIMSLO uses Rclone to sync files to Google Drive:
+
+1. Copy the sample config:
+   ```bash
+   cp config/rclone.conf.sample config/rclone.conf
+   ```
+
+2. Add your Google Drive credentials to `config/rclone.conf`
+
+3. The install script copies the config to `~/.config/rclone/`
+
+For details, see the [Rclone documentation](https://rclone.org/docs/).
+
+## Documentation
+
+- [docs/FEATURES.md](docs/FEATURES.md) - Complete feature list
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - System architecture and design
+- [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md) - Testing approach and guide
 
 ## Contributing
 
@@ -139,7 +159,7 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-PIMSLO was inspired by the Nimslo 3D camera and builds upon the work of many open-source projects. Special thanks to the following individuals and communities:
+PIMSLO was inspired by the Nimslo 3D camera and builds upon the work of many open-source projects. Special thanks to:
 
 - [Jer]
 - [Raspberry Pi Foundation](https://www.raspberrypi.org/)
