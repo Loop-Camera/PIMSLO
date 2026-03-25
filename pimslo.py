@@ -339,7 +339,12 @@ class PIMSLO(threading.Thread):
         self.recording = False
         self.filename = None
         self.current_file_index = 0
-        self.video_final_dir = "/home/pi/Videos/final"
+        if SIMULATE:
+            import tempfile
+            self.video_final_dir = os.path.join(tempfile.gettempdir(), 'pimslo_sim', 'Videos', 'final')
+            os.makedirs(self.video_final_dir, exist_ok=True)
+        else:
+            self.video_final_dir = "/home/pi/Videos/final"
         self.drive_location = "/home/pi/drive/Garage_Videos/PIMSLO"
         self.drive_remote = "MemoryDevice:"  # Remote name for rclone operations
         self.usb_option = None
@@ -890,16 +895,20 @@ class PIMSLO(threading.Thread):
         self.loading_box.hide()
         self.app.update()
         
-        self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310, 
-        command=self.show_preview
-        )
-        self.file_listbox.text_color = "white"
-        
-        # Set the value of file_listbox to the first file
-        if self.file_listbox.items:  # Check if there are any items in the list
+        if self.files:
+            self.file_listbox = ListBox(self.preview_area, items=self.files, grid=[1, 1], width=175, height=310,
+            command=self.show_preview
+            )
+            self.file_listbox.text_color = "white"
+
+            # Set the value of file_listbox to the first file
             self.file_listbox.value = self.file_listbox.items[0]
-            self.current_file_index = 0  # Set the current file index to the first file
-            self.show_preview(self.file_listbox.value)  # Display the preview for the first file
+            self.current_file_index = 0
+            self.show_preview(self.file_listbox.value)
+        else:
+            self.no_files_text = Text(self.preview_area, text="No files found", color="gray",
+                                      size=18, grid=[1, 1])
+            self.file_listbox = None
         
             
     def close_gallery(self):
@@ -909,10 +918,18 @@ class PIMSLO(threading.Thread):
         self.delete_btn.hide()
         self.delete_all_btn.hide()
         self.close_gallery_btn.hide()
-        self.file_listbox.hide()
-        self.loading_box.hide()
+        # Destroy the listbox and loading box to avoid ghost artifacts
+        if hasattr(self, 'file_listbox') and self.file_listbox is not None:
+            self.file_listbox.destroy()
+            del self.file_listbox
+        if hasattr(self, 'no_files_text'):
+            self.no_files_text.destroy()
+            del self.no_files_text
+        if hasattr(self, 'loading_box'):
+            self.loading_box.destroy()
+            del self.loading_box
         if hasattr(self, 'preview_picture'):
-            self.preview_picture.hide()            
+            self.preview_picture.hide()
         self.hide_clearbtn()
         
         # Destroy the gallery window
@@ -1210,15 +1227,17 @@ class PIMSLO(threading.Thread):
         subprocess.run(rm_command, shell=True, check=True)
         print("(delete_all_files) All files deletes")
         self.files = []
-        self.file_listbox.hide()
-        self.preview_picture.hide()
+        if self.file_listbox:
+            self.file_listbox.hide()
+        if hasattr(self, 'preview_picture') and self.preview_picture:
+            self.preview_picture.hide()
         self.app.update()
 
     def delete_file(self):
         if not yesno("Confirm Delete", "Are you sure you want to delete this file?"):
             return
         # Delete the selected file and update the list
-        if self.file_listbox.value:
+        if self.file_listbox and self.file_listbox.value:
             try:
                 # Assumes file is a gif
                 file_path = os.path.join(self.video_final_dir, self.file_listbox.value)
@@ -1272,7 +1291,7 @@ class PIMSLO(threading.Thread):
 
     def next_file(self, skip_count=1):
         # Navigate to the next file in the list, skipping 'skip_count' files
-        if hasattr(self, 'file_listbox') and self.file_listbox.items:
+        if hasattr(self, 'file_listbox') and self.file_listbox and self.file_listbox.items:
             self.current_file_index = (self.current_file_index + skip_count) % len(self.file_listbox.items)
             if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(next_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
@@ -1284,7 +1303,7 @@ class PIMSLO(threading.Thread):
             
     def previous_file(self, skip_count=1):
         # Navigate to the previous file in the list, skipping 'skip_count' files
-        if hasattr(self, 'file_listbox') and self.file_listbox.items:
+        if hasattr(self, 'file_listbox') and self.file_listbox and self.file_listbox.items:
             self.current_file_index = (self.current_file_index - skip_count) % len(self.file_listbox.items)
             if os.path.getsize(self.video_final_dir + "/" + self.file_listbox.items[self.current_file_index] + ".gif") == 0:
                 print("(previous_file)Skipping Empty File", self.file_listbox.items[self.current_file_index])
@@ -1295,7 +1314,7 @@ class PIMSLO(threading.Thread):
                 self.show_preview(self.file_listbox.value)
 
     def scroll_listbox_to_current_index(self):
-        if hasattr(self, 'file_listbox') and self.file_listbox.items:
+        if hasattr(self, 'file_listbox') and self.file_listbox and self.file_listbox.items:
             # Calculate the position to scroll to
             position = self.current_file_index / len(self.file_listbox.items)
             # Scroll the ListBox to the calculated position
@@ -1518,7 +1537,7 @@ class PIMSLO(threading.Thread):
         self.video_button.show()
         self.analog_gain_button.show()
         self.brightness_button.show()
-        # self.wifi_status_button.show()
+        self.wifi_status_button.show()
         self.interrupt = False
         self.settings = False
         
@@ -1571,6 +1590,7 @@ class PIMSLO(threading.Thread):
             self.host = "PIMSLO-SIM"
             self.ip_address = "127.0.0.1"
             self.ssid = "Simulation"
+            self.app.after(0, lambda: setattr(self.wifi_status_button, 'text', 'Wifi: SIM'))
             while True:
                 time.sleep(45)
             return
@@ -2074,7 +2094,7 @@ class PIMSLO(threading.Thread):
         time.sleep(5)
         while True:
             if SIMULATE:
-                self.battery.text = "BATTERY: 75% (SIM)"
+                self.battery.text = "BAT: 75% SIM"
             else:
                 self.battery.text = get_battery()
             time.sleep(5)
@@ -2296,17 +2316,18 @@ class PIMSLO(threading.Thread):
                 time.sleep(1.5)
 
     def _sim_pic_preview(self):
-        """Simulation mode: show placeholder, wait for shutter, generate test image."""
-        from guizero import Text
-        placeholder_path = os.path.join(os.path.dirname(__file__), 'assets', 'background.png')
-        sim_label = Text(self.preview_area, text="[SIMULATION MODE]\nClick shutter to capture",
-                        color="white", size=16, grid=[1, 1])
+        """Simulation mode: show viewfinder image, wait for shutter, generate test image."""
+        from guizero import Picture as GuiPicture
+
+        preview_path = os.path.join(os.path.dirname(__file__), 'assets', 'sim_preview.png')
+        self.sim_preview_pic = GuiPicture(self.preview_area, image=preview_path,
+                                          width=630, height=350, grid=[1, 1])
 
         while True:
             time.sleep(0.5)
             self.create_filename()
             self.setup_directories()
-            self.button_1.image = "./assets/imgs/red-0.png"
+            self.app.after(0, lambda: self._sim_set_shutter_ready())
             self.shutter = False
             self.allow_capture = True
             self.current_value = 0
@@ -2314,19 +2335,34 @@ class PIMSLO(threading.Thread):
 
             while not self.shutter:
                 time.sleep(0.25)
+                # Hide preview when panels are open, show when back to main
                 with interrupt_lock:
                     interrupted = self.interrupt
-                if interrupted and not self.shutter:
-                    continue
+                if hasattr(self, 'sim_preview_pic'):
+                    if interrupted and not self.shutter:
+                        self.app.after(0, lambda: self.sim_preview_pic.hide())
+                    else:
+                        self.app.after(0, lambda: self.sim_preview_pic.show())
 
             self.allow_capture = False
-            self.button_1.image = "./assets/imgs/red-100.png"
-            sim_label.value = "[SIMULATION MODE]\nProcessing..."
-            self.app.update()
+            self.app.after(0, lambda: self._sim_set_shutter_active())
+            self.app.after(0, lambda: self.sim_preview_pic.hide())
             test_image = generate_test_image()
-            sim_label.value = "[SIMULATION MODE]\nClick shutter to capture"
             self.process_picture(test_image)
+            # After processing, show the preview again
+            if hasattr(self, 'sim_preview_pic'):
+                self.app.after(0, lambda: self.sim_preview_pic.show())
             time.sleep(1)
+
+    def _sim_set_shutter_ready(self):
+        """Set shutter button to ready state (thread-safe)."""
+        self.button_1.image = "./assets/imgs/red-0.png"
+        self.button_1.command = lambda: self.shutter_enable()
+
+    def _sim_set_shutter_active(self):
+        """Set shutter button to active state (thread-safe)."""
+        self.button_1.image = "./assets/imgs/red-100.png"
+        self.button_1.command = lambda: None
 
     def run(self):
         self.initialize_main_menu()

@@ -84,6 +84,31 @@ python pimslo.py --simulate
 # and pressing shutter should generate a test GIF.
 ```
 
+## UI Screen Walkers
+
+Automated scripts that programmatically click through every screen and take screenshots for visual inspection. Run these after ANY display/UI changes.
+
+### Simulation Screen Walker
+
+```bash
+pm2 stop pimslo
+DISPLAY=:0 python3 tests/test_sim_screens.py
+# Screenshots saved to /tmp/pimslo_sim_screenshots/
+```
+
+Walks through: Main Menu, Color Settings, Gallery, Sync, Image Config (Parallax, Resolution, Framerate, Loop), Settings, and back to Main Menu. Verifies no ghost artifacts, proper widget cleanup, and correct layout.
+
+### Real Device Screen Walker
+
+```bash
+pm2 stop pimslo
+DISPLAY=:0 python3 tests/test_real_screens.py
+# Screenshots saved to /tmp/pimslo_real_screenshots/
+pm2 start pimslo.sh
+```
+
+Same flow as the simulation walker but with real hardware (camera preview, GPIO, etc.). Verifies the actual device UI renders correctly.
+
 ## Adding New Tests
 
 1. **Mock tests**: Add to existing files or create new `tests/test_*.py` files. Mark with `@pytest.mark.mock`.

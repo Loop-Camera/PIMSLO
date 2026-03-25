@@ -451,7 +451,19 @@ After completing any significant feature work, you MUST run tests before conside
    pm2 restart pimslo.sh
    ```
 
-7. **Before committing**, restart the PM2 app and verify it still works:
+7. **Run UI screen walkers** (after any display-related changes):
+   ```bash
+   pm2 stop pimslo
+   # Simulation screen walker
+   DISPLAY=:0 python3 tests/test_sim_screens.py
+   # Review screenshots in /tmp/pimslo_sim_screenshots/
+
+   # Real device screen walker (Pi only, with camera)
+   DISPLAY=:0 python3 tests/test_real_screens.py
+   # Review screenshots in /tmp/pimslo_real_screenshots/
+   ```
+
+8. **Before committing**, restart the PM2 app and verify it still works:
    ```bash
    pm2 restart pimslo.sh
    pm2 logs pimslo --lines 30 --nostream  # Check for errors after ~10 seconds

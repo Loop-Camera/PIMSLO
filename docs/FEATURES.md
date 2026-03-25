@@ -99,6 +99,15 @@
 - Launch: `python pimslo.py --simulate` or `PIMSLO_SIMULATE=true python pimslo.py`
 - Install deps: `pip install -r requirements-sim.txt`
 
+## UI Screen Walkers
+
+Automated test scripts that walk through every screen and take screenshots:
+
+- **`tests/test_sim_screens.py`** - Walks all screens in simulation mode, captures screenshots to `/tmp/pimslo_sim_screenshots/`
+- **`tests/test_real_screens.py`** - Walks all screens on real hardware, captures screenshots to `/tmp/pimslo_real_screenshots/`
+
+Both scripts programmatically click: Main Menu, Color Settings (with slider toggles), Gallery, Sync, Image Config (Parallax, Resolution, Framerate, Loop, Auto Upload), Settings, and back to Main Menu.
+
 ## Standalone Tools
 
 - **manual-gif.py**: Command-line tool for creating stereoscopic GIFs from a single image
