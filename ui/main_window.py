@@ -271,7 +271,6 @@ class PimsloMainWindow(QMainWindow):
 
     def _on_shutter(self):
         """Handle shutter button press."""
-        self.pimslo.interrupt = True
         self.pimslo.shutter = True
 
     # --- Camera preview ---
@@ -302,8 +301,7 @@ class PimsloMainWindow(QMainWindow):
             self.camera_widget = QGlPicamera2(
                 self.pimslo.picam2,
                 parent=self.default_preview,
-                width=630, height=350,
-                transform=libcamera.Transform(hflip=1, vflip=1)
+                width=630, height=350
             )
             self.default_preview_layout.addWidget(self.camera_widget)
             self.pimslo.picam2.start()

@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import (
     QPushButton, QListWidget, QListWidgetItem, QMessageBox
 )
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QPixmap
+from PyQt5.QtGui import QPixmap, QMovie
 
 from ui.styles import ACCENT_BRIGHT, TEXT_SECONDARY
 
@@ -133,6 +133,11 @@ class GalleryPanel(QWidget):
         if not self.preview_label:
             return
 
+        # Stop any existing movie
+        if hasattr(self, '_current_movie') and self._current_movie:
+            self._current_movie.stop()
+            self._current_movie = None
+
         # Try GIF preview first, then PNG
         gif_path = os.path.join(self.video_final_dir, f"{name}.gif")
         png_path = os.path.join(self.video_final_dir, f"{name}.png")
@@ -144,13 +149,21 @@ class GalleryPanel(QWidget):
             preview_path = png_path
 
         if preview_path:
-            pixmap = QPixmap(preview_path)
-            if not pixmap.isNull():
-                self.preview_label.setPixmap(pixmap.scaled(
-                    450, 350, Qt.KeepAspectRatio, Qt.SmoothTransformation
-                ))
+            if preview_path.lower().endswith('.gif'):
+                # Use QMovie for animated GIF playback
+                movie = QMovie(preview_path)
+                movie.setScaledSize(self.preview_label.size())
+                self.preview_label.setMovie(movie)
+                movie.start()
+                self._current_movie = movie
             else:
-                self.preview_label.setText("Cannot load preview")
+                pixmap = QPixmap(preview_path)
+                if not pixmap.isNull():
+                    self.preview_label.setPixmap(pixmap.scaled(
+                        450, 350, Qt.KeepAspectRatio, Qt.SmoothTransformation
+                    ))
+                else:
+                    self.preview_label.setText("Cannot load preview")
         else:
             self.preview_label.setText("No preview available")
 

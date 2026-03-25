@@ -590,11 +590,7 @@ class PIMSLO(threading.Thread):
         
     def shutter_enable(self):
         with interrupt_lock:
-            self.interrupt = True
             self.shutter = True
-        if(self.button_1.image != "./assets/imgs/red-100.png"):
-            self.button_1.image = "./assets/imgs/red-100.png"      
-        self.interrupt = False
         
     def color_btn_function(self):
         print("(initialize_color_settings) Initialize Color Settings")
@@ -1709,6 +1705,36 @@ class PIMSLO(threading.Thread):
         #TODO: Someway to trigger the preview to restart with new resolution settings
     
     def format_exports(self):
+        """Generate missing MP4s from GIFs and vice versa."""
+        print("(format_exports) Starting format conversion")
+        try:
+            files = os.listdir(self.video_final_dir)
+            gif_files = set(f for f in files if f.endswith('.gif'))
+            mp4_files = set(f for f in files if f.endswith('.mp4'))
+            for gif in gif_files:
+                mp4_version = os.path.splitext(gif)[0] + ".mp4"
+                if mp4_version not in mp4_files:
+                    input_path = os.path.join(self.video_final_dir, gif)
+                    output_path = os.path.join(self.video_final_dir, mp4_version)
+                    print(f"(format_exports) Converting {gif} -> {mp4_version}")
+                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error",
+                                   "-stream_loop", "9", "-i", input_path,
+                                   "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+                                   output_path], capture_output=True)
+            for mp4 in mp4_files:
+                gif_version = os.path.splitext(mp4)[0] + ".gif"
+                if gif_version not in gif_files:
+                    input_path = os.path.join(self.video_final_dir, mp4)
+                    output_path = os.path.join(self.video_final_dir, gif_version)
+                    print(f"(format_exports) Converting {mp4} -> {gif_version}")
+                    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error",
+                                   "-i", input_path, output_path], capture_output=True)
+            print("(format_exports) Format conversion complete")
+        except Exception as e:
+            print(f"(format_exports) Error: {e}")
+        return
+
+    def _legacy_format_exports(self):
         current_count = 0
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
@@ -1865,6 +1891,29 @@ class PIMSLO(threading.Thread):
         
 
     def sync_usb(self):
+        """Sync files to USB drive. GUI feedback via window signals."""
+        print("(sync_usb) Starting USB sync")
+        self.usb_path = check_usb_drives()
+        if not self.usb_path:
+            print("(sync_usb) No USB drive found")
+            if hasattr(self, 'window'):
+                self.window.signals.error_occurred.emit("No USB drive found")
+            return
+        try:
+            os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
+            sync_cmd = Popen(['rsync', '-avzP', '--update', '--append',
+                             '--include=*.gif', '--include=*.mp4', '--exclude=*',
+                             self.video_final_dir + "/", self.usb_path + "/PIMSLO/"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            for line in iter(sync_cmd.stdout.readline, ""):
+                print(line, end='')
+            sync_cmd.wait()
+            print("(sync_usb) USB sync complete")
+        except Exception as e:
+            print(f"(sync_usb) Error: {e}")
+        return
+
+    def _legacy_sync_usb(self):
         current_count = 0
         detail_text_backup = self.detail_text.value
         usb_text_backup = self.usb_text.value
@@ -1966,6 +2015,32 @@ class PIMSLO(threading.Thread):
 
 
     def sync_rclone(self):
+        """Sync files to Google Drive via rclone. GUI feedback via window signals."""
+        print("(sync_rclone) Starting rclone sync")
+        if not self.internet_status:
+            print("(sync_rclone) No internet connection")
+            if hasattr(self, 'window'):
+                self.window.signals.error_occurred.emit("No internet connection")
+            return
+        try:
+            if not path.ismount(self.drive_location):
+                print("(sync_rclone) Drive not mounted")
+                if hasattr(self, 'window'):
+                    self.window.signals.error_occurred.emit("Drive not mounted")
+                return
+            upload_cmd = Popen(['rsync', '-avzP', '--update', '--append',
+                               '--include=*.gif', '--include=*.mp4', '--exclude=*',
+                               self.video_final_dir, str(self.drive_location) + "/"],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            for line in iter(upload_cmd.stdout.readline, ""):
+                print(line, end='')
+            upload_cmd.wait()
+            print("(sync_rclone) Rclone sync complete")
+        except Exception as e:
+            print(f"(sync_rclone) Error: {e}")
+        return
+
+    def _legacy_sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")
         current_count = 0
         detail_text_backup = self.detail_text.value
@@ -2201,8 +2276,19 @@ class PIMSLO(threading.Thread):
                 self.current_value = 0
                 self.previous_value = 0
 
-            # Wait for shutter trigger (rotary encoder or button)
-            while self.rotary_encoder_full_revolution() == False:
+            # Wait for shutter trigger (GUI button, rotary encoder, or encoder button)
+            while True:
+                # Check GUI shutter button first (doesn't need encoder)
+                if self.shutter and self.allow_capture:
+                    self.allow_capture = False
+                    self.shutter = False
+                    break
+                # Check rotary encoder
+                if self.has_rotary_encoder and self.rotary_encoder_full_revolution():
+                    break
+                elif not self.has_rotary_encoder:
+                    time.sleep(0.25)
+
                 with interrupt_lock:
                     interrupted = self.interrupt
                 # Apply camera controls while waiting
@@ -2729,145 +2815,50 @@ class PIMSLO(threading.Thread):
         
         
     def update_image(self, current_value, previous_value):
-        # Calculate the change in the encoder value
-        change_in_value = current_value - previous_value
-        
-        # Normalize the change to a full rotation of 16 notches
-        # If change_in_value is negative, it means rotation in the opposite direction
-        rotation_percentage = (abs(change_in_value) / 15) * 100
-        
-        # Ensure the rotation percentage is within the bounds of 0 to 100
-        rotation_percentage = max(0, min(100, rotation_percentage))
-        
-        # Calculate the corresponding image number, rounding to the nearest 10
-        image_number = int(round(rotation_percentage, -1))
-        
-        # Create the file path for the image
-        image_path = f"./assets/imgs/red-{image_number}.png"
-        
-        # Update the image displayed by the button
-        if(self.button_1.image != image_path):
+        # Wake screen on encoder activity
+        if not SIMULATE:
             subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
-            self.button_1.image = image_path
-            self.count = 0
         
     def rotary_encoder_full_revolution(self):
         if not self.has_rotary_encoder:
             return False
         try:
             time.sleep(0.25)
-            self.current_value = (int(self.encoder.position))
+            self.current_value = int(self.encoder.position)
             with interrupt_lock:
                 interrupted = self.interrupt
             if interrupted:
-                if self.current_value != self.previous_value:
-                    if(self.gallery):
-                        pass
-                    #     if(self.previous_value + 14 < self.current_value):
-                    #         # go back 5 files
-                    #         print("(rotary_encoder_full_revolution)previous_file(5)")
-                    #         self.previous_file(5)
-                    #     elif(self.previous_value - 14 > self.current_value):
-                    #         # skip 5 files
-                    #         print("(rotary_encoder_full_revolution)next_file(5)")
-                    #         self.next_file(5)
-                    #     elif(self.previous_value + 10 < self.current_value):
-                    #         # go back 4 files
-                    #         print("(rotary_encoder_full_revolution)previous_file(4)")
-                    #         self.previous_file(4)
-                    #     elif(self.previous_value - 10 > self.current_value):
-                    #         # skip 4 files
-                    #         print("(rotary_encoder_full_revolution)next_file(4)")
-                    #         self.next_file(4)
-                    #     elif(self.previous_value + 6 < self.current_value):
-                    #         # go back 2 files
-                    #         print("(rotary_encoder_full_revolution)previous(2)")
-                    #         self.previous_file(2)
-                    #     elif(self.previous_value - 6 > self.current_value):
-                    #         # skip 2 files
-                    #         print("(rotary_encoder_full_revolution)next_file(2)")
-                    #         self.next_file(2)
-                    #     elif(self.previous_value + 2 < self.current_value):
-                    #         print("(rotary_encoder_full_revolution)previous(1)")
-                    #         self.previous_file(1)
-                    #     elif(self.previous_value - 2 > self.current_value):
-                    #         print("(rotary_encoder_full_revolution)next_file(1)")
-                    #         self.next_file(1)
-                    elif hasattr(self, 'framerate_label'):
-                        if(self.framerate_label.visible):
-                            if(self.previous_value < self.current_value):
-                                print("(rotary_encoder_full_revolution)decreased framerate")
-                                self.decrease_framerate()
-                            else:
-                                print(
-                                    "(rotary_encoder_full_revolution)increased framerate")
-                                self.increase_framerate()
-                    elif hasattr(self, 'loop_count_label'):
-                        if(self.loop_count_label.visible):
-                            if(self.previous_value < self.current_value):
-                                print("(rotary_encoder_full_revolution)decreased loop count")
-                                self.decrease_loop_count()
-                            else:
-                                print("(rotary_encoder_full_revolution)increased framerate")
-                                self.increase_loop_count()       
-                    elif hasattr(self, 'resolution_options'):
-                        if(self.resolution_options.visible):
-                            print(
-                                "(rotary_encoder_full_revolution)Changing Resolution")
-                            if self.res_option  == "1080p":
-                                self.res_option = "720p"
-                            elif self.res_option == "1080p":
-                                self.res_option = "720p"
-                            else:
-                                self.res_option = "1080p"
-                            self.resolution_settings()
-                    elif hasattr(self, 'format_options'):
-                        if (self.format_options.visible):
-                            print(
-                                "(rotary_encoder_full_revolution)Changing Resolution")
-                            if self.format_option == "gif":
-                                self.format_option = "mp4"
-                            elif self.format_option == "mp4":
-                                self.format_option = "gif"
-                            else:
-                                self.format_option = "mp4"
-                            self.format_settings()
-                    self.previous_value = self.current_value
-                    if(self.button_1.image != "./assets/imgs/red-0.png"):
-                        self.button_1.image = "./assets/imgs/red-0.png"
+                # When a panel is open, encoder changes are ignored for capture
+                self.previous_value = self.current_value
                 return False
-            if((self.shutter or self.is_button_pressed()) and self.allow_capture):
+            # Check encoder button press
+            if self.is_button_pressed() and self.allow_capture:
                 self.allow_capture = False
-                print(f"\n(rotary_encoder_full_revolution-1): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = (int(self.encoder.position))
+                print(f"(rotary_encoder) Button press capture: pos={self.current_value}")
+                self.current_value = int(self.encoder.position)
                 self.previous_value = self.current_value
                 self.shutter = False
-                if(self.button_1.image != "./assets/imgs/red-100.png"):
-                    self.button_1.image = "./assets/imgs/red-100.png"
                 return True
-            elif(self.current_value > self.previous_value + 34) or (self.current_value < self.previous_value - 34 ):
-                print(f"\n(rotary_encoder_full_revolution): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                print("(rotary_encoder_full_revolution):[ERROR] IN DETERMINING VALUE, rotary encoder moved too fast")
-                self.current_value = (int(self.encoder.position))
+            # Check for erratic movement (too fast)
+            if abs(self.current_value - self.previous_value) > 34:
+                print(f"(rotary_encoder) Erratic movement, resetting: {self.current_value}")
+                self.current_value = int(self.encoder.position)
                 self.previous_value = self.current_value
-                if(self.button_1.image != "./assets/imgs/red-0.png"):
-                    self.button_1.image = "./assets/imgs/red-0.png"
                 return False
-            elif (((self.current_value > self.previous_value + 15 ) or (self.current_value < self.previous_value - 15 )) and self.allow_capture):
+            # Check for full revolution (15+ position change)
+            if abs(self.current_value - self.previous_value) >= 15 and self.allow_capture:
                 self.allow_capture = False
-                print(
-                    f"\n(rotary_encoder_full_revolution-2): Current_Value:{self.current_value}, Previous Value:{self.previous_value}, Shutter:{self.shutter}, Rotary Encoder Button:{self.is_button_pressed()}\n")
-                self.current_value = (int(self.encoder.position))
+                print(f"(rotary_encoder) Full revolution capture: {self.previous_value} -> {self.current_value}")
+                self.current_value = int(self.encoder.position)
                 self.previous_value = self.current_value
                 self.shutter = False
-                if(self.button_1.image != "./assets/imgs/red-100.png"):
-                    self.button_1.image = "./assets/imgs/red-100.png"
                 return True
-            else:
+            # Small movement — wake screen
+            if self.current_value != self.previous_value:
                 self.update_image(self.current_value, self.previous_value)
-                return False
+            return False
         except OSError as e:
-            print(f"(rotary_encoder_full_revolution)Warning: An OSError occurred. Details: {e}")
+            print(f"(rotary_encoder) OSError: {e}")
             return False
 
 
@@ -3400,15 +3391,81 @@ class PIMSLO(threading.Thread):
         self.interrupt = False
     
     def process_picture(self, image_buffer):
+        """Process a captured image: crop, create GIF, optionally upload."""
         if not SIMULATE:
             subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
-        # check to see if self.pic_path exists. If not, return
-        # if not self.pic_path or not os.path.exists(self.pic_path):
-        #     return
+
         with interrupt_lock:
             self.interrupt = True
 
-        self.hide_buttons()
+        self.green_led_on(0.1)
+        print("(process_picture) Starting image processing")
+
+        retry_count = 0
+        max_retries = 2
+
+        while retry_count < max_retries:
+            try:
+                # Step 1: Crop
+                print("(process_picture) Cropping picture")
+                start_time = time.time()
+                self.crop_picture(image_buffer)
+                print(f"(process_picture) Crop: {round(time.time()-start_time, 2)}s")
+
+                # Step 2: Create GIF
+                self.green_led_on(0.3)
+                print("(process_picture) Creating GIF")
+                start_time = time.time()
+                self.create_gif()
+                print(f"(process_picture) GIF: {round(time.time()-start_time, 2)}s")
+
+                # Check GIF was created
+                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
+                    raise Exception("GIF file was not created or is empty")
+
+                self.green_led_on(0.8)
+
+                # Show GIF preview briefly
+                if hasattr(self, 'window'):
+                    self.window.show_gif_preview(self.gif_path)
+                time.sleep(4)
+
+                break  # Success
+
+            except Exception as e:
+                retry_count += 1
+                print(f"(process_picture) Error (attempt {retry_count}/{max_retries}): {e}")
+                if retry_count >= max_retries:
+                    print("(process_picture) Max retries reached")
+
+        # Auto-upload if enabled
+        if config.get("auto_upload") == "ON" and self.internet_status:
+            try:
+                self.upload_to_google_drive()
+            except Exception as e:
+                print(f"(process_picture) Upload error: {e}")
+
+        # Cleanup
+        if not config.get("raws", True):
+            self.cleanup()
+        self.led_off()
+
+        # Restore main view
+        if hasattr(self, 'window'):
+            from PyQt5.QtCore import QTimer
+            QTimer.singleShot(0, self.window.close_panel)
+            QTimer.singleShot(100, lambda: self._restore_preview())
+
+        self.interrupt = False
+        print("(process_picture) Done")
+
+    def _restore_preview(self):
+        """Restore preview after processing."""
+        if hasattr(self, 'window'):
+            self.window.preview_stack.setCurrentWidget(self.window.default_preview)
+            self.window.status_bar.show()
+
+    def _legacy_process_picture(self, image_buffer):
         self.photo_button.hide()
         self.video_button.hide()
         self.analog_gain_button.hide()
