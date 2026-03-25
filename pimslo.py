@@ -2014,7 +2014,7 @@ class PIMSLO(threading.Thread):
             print("(sync_rclone) Rclone sync complete")
         except Exception as e:
             print(f"(sync_rclone) Error: {e}")
-        return
+            raise
 
     def _legacy_sync_rclone(self):
         print("(upload_images) Sync Images Button Pressed")

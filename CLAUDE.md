@@ -454,14 +454,24 @@ After completing any significant feature work, you MUST run tests before conside
 7. **Run UI screen walkers** (after any display-related changes):
    ```bash
    pm2 stop pimslo
-   # Simulation screen walker
+   # Simulation screen walker (79 interaction tests)
    DISPLAY=:0 python3 tests/test_sim_screens.py
    # Review screenshots in /tmp/pimslo_sim_screenshots/
 
-   # Real device screen walker (Pi only, with camera)
+   # Real device screen walker (71 interaction tests incl. real capture)
    DISPLAY=:0 python3 tests/test_real_screens.py
    # Review screenshots in /tmp/pimslo_real_screenshots/
+   # Test results saved to /tmp/pimslo_real_screenshots/test_results.txt
    ```
+
+   Both walkers test EVERY button, panel, signal, and interaction. They:
+   - Open and close every panel (Color, Gallery, Sync, Image Config, Settings)
+   - Toggle every checkbox and slider in Color settings
+   - Navigate gallery (Previous/Next)
+   - Test sync error handling (USB not found, Drive not mounted)
+   - Test all Image Config sub-panels (Parallax, Resolution, Framerate, Loop, Upload)
+   - Rapid-cycle all panels to test state restoration
+   - (Real only) Capture a real photo, crop quadrants, create GIF, verify output
 
 8. **Before committing**, restart the PM2 app and verify it still works:
    ```bash

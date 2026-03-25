@@ -58,7 +58,7 @@ class ColorPanel(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("QScrollArea { border: none; background: transparent; } QWidget { background: transparent; }")
+        scroll.setStyleSheet("QScrollArea { border: none; background: #0a0a0a; } QScrollArea > QWidget > QWidget { background: #0a0a0a; }")
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(4, 4, 4, 4)
