@@ -1,22 +1,25 @@
 """Sync panel - USB and cloud sync options."""
 import os
 import glob
+import threading
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 )
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import Qt, pyqtSignal, QTimer
 
-from ui.styles import ACCENT_BRIGHT, TEXT_SECONDARY
+from ui.styles import ACCENT_BRIGHT, TEXT_SECONDARY, TEXT_SUCCESS, TEXT_DANGER
 
 
 class SyncPanel(QWidget):
     """Panel for syncing files to USB or cloud."""
     closed = pyqtSignal()
+    _status_update = pyqtSignal(str, str)  # (message, color)
 
     def __init__(self, pimslo, parent=None):
         super().__init__(parent)
         self.pimslo = pimslo
         self.main_window = parent
+        self._status_update.connect(self._on_status_update)
         self._setup_ui()
 
     def _setup_ui(self):
@@ -30,10 +33,16 @@ class SyncPanel(QWidget):
 
         # Count files
         gif_count = len(glob.glob(os.path.join(
-            self.pimslo.video_final_dir, "**", "*.gif"), recursive=True))
+            self.pimslo.video_final_dir, "*.gif")))
         mp4_count = len(glob.glob(os.path.join(
-            self.pimslo.video_final_dir, "**", "*.mp4"), recursive=True))
+            self.pimslo.video_final_dir, "*.mp4")))
         total = gif_count + mp4_count
+
+        # Status label for feedback
+        self.status_label = QLabel(f"{total} files available")
+        self.status_label.setObjectName("valueLabel")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
 
         self.usb_btn = QPushButton("USB Sync")
         self.usb_btn.setObjectName("panelButton")
@@ -103,17 +112,54 @@ class SyncPanel(QWidget):
 
         preview_layout.addWidget(info)
 
+    def _on_status_update(self, message, color):
+        """Thread-safe status update."""
+        self.status_label.setText(message)
+        self.status_label.setStyleSheet(f"color: {color}; font-size: 14px;")
+
+    def _set_buttons_enabled(self, enabled):
+        self.usb_btn.setEnabled(enabled)
+        self.rclone_btn.setEnabled(enabled)
+        self.format_btn.setEnabled(enabled)
+
     def _sync_usb(self):
-        if hasattr(self.pimslo, 'sync_usb'):
+        self._set_buttons_enabled(False)
+        self._status_update.emit("USB Sync starting...", ACCENT_BRIGHT)
+        threading.Thread(target=self._do_sync_usb, daemon=True).start()
+
+    def _do_sync_usb(self):
+        try:
             self.pimslo.sync_usb()
+            self._status_update.emit("USB Sync complete!", TEXT_SUCCESS)
+        except Exception as e:
+            self._status_update.emit(f"USB Sync failed: {e}", TEXT_DANGER)
+        QTimer.singleShot(0, lambda: self._set_buttons_enabled(True))
 
     def _sync_rclone(self):
-        if hasattr(self.pimslo, 'sync_rclone'):
+        self._set_buttons_enabled(False)
+        self._status_update.emit("Cloud Sync starting...", ACCENT_BRIGHT)
+        threading.Thread(target=self._do_sync_rclone, daemon=True).start()
+
+    def _do_sync_rclone(self):
+        try:
             self.pimslo.sync_rclone()
+            self._status_update.emit("Cloud Sync complete!", TEXT_SUCCESS)
+        except Exception as e:
+            self._status_update.emit(f"Cloud Sync failed: {e}", TEXT_DANGER)
+        QTimer.singleShot(0, lambda: self._set_buttons_enabled(True))
 
     def _format_exports(self):
-        if hasattr(self.pimslo, 'format_exports'):
+        self._set_buttons_enabled(False)
+        self._status_update.emit("Converting formats...", ACCENT_BRIGHT)
+        threading.Thread(target=self._do_format_exports, daemon=True).start()
+
+    def _do_format_exports(self):
+        try:
             self.pimslo.format_exports()
+            self._status_update.emit("Format conversion complete!", TEXT_SUCCESS)
+        except Exception as e:
+            self._status_update.emit(f"Conversion failed: {e}", TEXT_DANGER)
+        QTimer.singleShot(0, lambda: self._set_buttons_enabled(True))
 
     def _close(self):
         self.closed.emit()

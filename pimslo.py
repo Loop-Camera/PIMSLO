@@ -472,23 +472,23 @@ class PIMSLO(threading.Thread):
 
     def brightness_ctrl(self):
         if not self.has_adc:
-            print("(brightness_ctrl) ADC not available, brightness control disabled")
+            print("(brightness_ctrl) ADC not available")
             return
-        if self.brightness_ctrl_state == False:
-            self.brightness_ctrl_state = True
-        else:
-            self.brightness_ctrl_state = False
-            self.brightness_button.text = "Brightness:OFF"
+        self.brightness_ctrl_state = not self.brightness_ctrl_state
+        state = "ON" if self.brightness_ctrl_state else "OFF"
+        if hasattr(self, 'window'):
+            self.window.signals.brightness_updated.emit(f"BR:{state}")
+        print(f"(brightness_ctrl) Brightness control: {state}")
 
     def analog_ctrl(self):
         if not self.has_adc:
-            print("(analog_ctrl) ADC not available, analog gain control disabled")
+            print("(analog_ctrl) ADC not available")
             return
-        if self.analog_ctrl_state == False:
-            self.analog_ctrl_state = True
-        else:
-            self.analog_ctrl_state = False
-            self.analog_gain_button.text="Analog Gain:OFF"
+        self.analog_ctrl_state = not self.analog_ctrl_state
+        state = "ON" if self.analog_ctrl_state else "OFF"
+        if hasattr(self, 'window'):
+            self.window.signals.gain_updated.emit(f"AG:{state}")
+        print(f"(analog_ctrl) Analog gain control: {state}")
         
     def initialize_main_menu(self):
         """Legacy - GUI is now handled by ui/main_window.py PimsloMainWindow."""
@@ -1646,32 +1646,17 @@ class PIMSLO(threading.Thread):
             while True:
                 with interrupt_lock:
                     interrupted = self.interrupt
-                # Check the state of the switch
-                if (not interrupted):
+                if not interrupted:
                     previous_photo = self.photo
                     self.photo = GPIO.input(17)
-                    if (previous_photo != self.photo):
-                        if (not self.photo):
-                            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                1, 1], width=10, height=2)
-                            self.photo_button.text_color = "black"
-                            self.photo_button.bg = "white"
-                            self.video_button = PushButton(self.top_menu, text="Video", grid=[
-                                2, 1], width=10, height=2)
-                            self.video_button.text_color = "white"
-                            self.video_button.bg = "black"
-                        else:
-                            self.photo_button = PushButton(self.top_menu, text="Photo", grid=[
-                                1, 1], width=10, height=2)
-                            self.photo_button.text_color = "white"
-                            self.photo_button.bg = "black"
-                            self.video_button = PushButton(self.top_menu, text="Video", grid=[
-                                2, 1], width=10, height=2)
-                            self.video_button.text_color = "black"
-                            self.video_button.bg = "white"
+                    if previous_photo != self.photo:
+                        is_photo = not self.photo
+                        if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                            self.window.signals.mode_changed.emit(is_photo)
+                        print(f"(gpio_switch) Mode: {'Photo' if is_photo else 'Video'}")
                 time.sleep(1.25)
         except KeyboardInterrupt:
-            if(bool(self.config["raws"]) == False):
+            if not self.config.get("raws", True):
                 GPIO.cleanup()
             
     def usb_settings(self):
@@ -1891,14 +1876,11 @@ class PIMSLO(threading.Thread):
         
 
     def sync_usb(self):
-        """Sync files to USB drive. GUI feedback via window signals."""
+        """Sync files to USB drive. Raises on failure."""
         print("(sync_usb) Starting USB sync")
         self.usb_path = check_usb_drives()
         if not self.usb_path:
-            print("(sync_usb) No USB drive found")
-            if hasattr(self, 'window'):
-                self.window.signals.error_occurred.emit("No USB drive found")
-            return
+            raise RuntimeError("No USB drive found")
         try:
             os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
             sync_cmd = Popen(['rsync', '-avzP', '--update', '--append',
@@ -2015,19 +1997,13 @@ class PIMSLO(threading.Thread):
 
 
     def sync_rclone(self):
-        """Sync files to Google Drive via rclone. GUI feedback via window signals."""
+        """Sync files to Google Drive via rclone. Raises on failure."""
         print("(sync_rclone) Starting rclone sync")
         if not self.internet_status:
-            print("(sync_rclone) No internet connection")
-            if hasattr(self, 'window'):
-                self.window.signals.error_occurred.emit("No internet connection")
-            return
+            raise RuntimeError("No internet connection")
         try:
             if not path.ismount(self.drive_location):
-                print("(sync_rclone) Drive not mounted")
-                if hasattr(self, 'window'):
-                    self.window.signals.error_occurred.emit("Drive not mounted")
-                return
+                raise RuntimeError("Google Drive not mounted")
             upload_cmd = Popen(['rsync', '-avzP', '--update', '--append',
                                '--include=*.gif', '--include=*.mp4', '--exclude=*',
                                self.video_final_dir, str(self.drive_location) + "/"],
@@ -2338,54 +2314,7 @@ class PIMSLO(threading.Thread):
             self.process_picture(captured_image)
             time.sleep(1)
 
-    def _sim_pic_preview(self):
-        """Simulation mode: show viewfinder image, wait for shutter, generate test image."""
-        from guizero import Picture as GuiPicture
-
-        preview_path = os.path.join(os.path.dirname(__file__), 'assets', 'sim_preview.png')
-        self.sim_preview_pic = GuiPicture(self.preview_area, image=preview_path,
-                                          width=630, height=350, grid=[1, 1])
-
-        while True:
-            time.sleep(0.5)
-            self.create_filename()
-            self.setup_directories()
-            self.app.after(0, lambda: self._sim_set_shutter_ready())
-            self.shutter = False
-            self.allow_capture = True
-            self.current_value = 0
-            self.previous_value = 0
-
-            while not self.shutter:
-                time.sleep(0.25)
-                # Hide preview when panels are open, show when back to main
-                with interrupt_lock:
-                    interrupted = self.interrupt
-                if hasattr(self, 'sim_preview_pic'):
-                    if interrupted and not self.shutter:
-                        self.app.after(0, lambda: self.sim_preview_pic.hide())
-                    else:
-                        self.app.after(0, lambda: self.sim_preview_pic.show())
-
-            self.allow_capture = False
-            self.app.after(0, lambda: self._sim_set_shutter_active())
-            self.app.after(0, lambda: self.sim_preview_pic.hide())
-            test_image = generate_test_image()
-            self.process_picture(test_image)
-            # After processing, show the preview again
-            if hasattr(self, 'sim_preview_pic'):
-                self.app.after(0, lambda: self.sim_preview_pic.show())
-            time.sleep(1)
-
-    def _sim_set_shutter_ready(self):
-        """Set shutter button to ready state (thread-safe)."""
-        self.button_1.image = "./assets/imgs/red-0.png"
-        self.button_1.command = lambda: self.shutter_enable()
-
-    def _sim_set_shutter_active(self):
-        """Set shutter button to active state (thread-safe)."""
-        self.button_1.image = "./assets/imgs/red-100.png"
-        self.button_1.command = lambda: None
+    # _sim_pic_preview removed — simulation now uses _sim_capture_loop + PyQt5 SimPreviewWidget
 
     def run(self):
         # Show the PyQt5 window
@@ -2539,20 +2468,17 @@ class PIMSLO(threading.Thread):
                     print("(retry_i2c_devices) ADC (ADS1115) successfully initialized on retry")
                     
                     # Update UI to reflect ADC availability
-                    self.app.after(0, self.update_adc_buttons)
+                    if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                        self.window.signals.gain_updated.emit("AG:OFF")
+                        self.window.signals.brightness_updated.emit("BR:OFF")
                 except Exception as e:
                     print(f"(retry_i2c_devices) ADC still not available: {e}")
     
     def update_adc_buttons(self):
-        """Update the ADC-related buttons when ADC becomes available"""
-        if self.has_adc:
-            self.analog_gain_button.text = "Analog Gain:OFF"
-            self.analog_gain_button.text_color = "white"
-            self.analog_gain_button.command = self.analog_ctrl
-            
-            self.brightness_button.text = "Brightness:OFF"
-            self.brightness_button.text_color = "white"
-            self.brightness_button.command = self.brightness_ctrl
+        """Update the ADC-related buttons when ADC becomes available."""
+        if self.has_adc and hasattr(self, 'window'):
+            self.window.signals.gain_updated.emit("AG:OFF")
+            self.window.signals.brightness_updated.emit("BR:OFF")
 
     def red_led_on(self):
         if self.has_neopixel:
@@ -3687,55 +3613,39 @@ class PIMSLO(threading.Thread):
         cropped_image.save(output_path)
 
     def create_gif(self):
-        retry_count = 0
+        """Create an animated GIF from cropped quadrant images."""
         max_retries = 3
-        quit_retrying = False
-
-        while retry_count < max_retries and not quit_retrying:
+        for attempt in range(max_retries):
             try:
-                # create a file with the following text inside it
                 with open(os.path.join(self.pic_dir, "input.txt"), "w") as f:
                     for i in range(1, 5):
                         f.write(f"file '{os.path.join(self.pic_dir, f'{self.filename}-{i:04}.png')}'\n")
                     for i in range(3, 0, -1):
                         f.write(f"file '{os.path.join(self.pic_dir, f'{self.filename}-{i:04}.png')}'\n")
 
-                # Create a gif from the pictures
                 self.gif_path = os.path.join(self.video_final_dir, f"{self.filename}.gif")
-
                 gif_command = f'ffmpeg -hide_banner -loglevel error -r {config["gif_framerate"]} -f concat -safe 0 -i {os.path.join(self.pic_dir, "input.txt")} -vf "fps={config["gif_framerate"]}" -y -c:v gif -loop {config["loop_count"]} {self.gif_path}'
-                print("(create_gif)", gif_command)
+                print(f"(create_gif) {gif_command}")
                 subprocess.run(gif_command, shell=True, check=True)
-                time.sleep(0.1)
-                self.clear_btn_4.bg = "white"
 
-                # Check if the GIF file was created and is not empty
                 if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
                     raise Exception("GIF file was not created or is empty")
 
+                # Copy to USB if available
                 self.usb_path = check_usb_drives()
-                if (self.usb_path):
-                    # Copy the gif to the USB drive/PIMSLO
+                if self.usb_path:
                     os.makedirs(self.usb_path + "/PIMSLO", exist_ok=True)
                     shutil.copy2(self.gif_path, self.usb_path + "/PIMSLO")
-
-                    # copy .pngs from /home/pi/Pictures/raw/{self.filename} to /home/pi/USB/PIMSLO
                     for i in range(1, 5):
-                        shutil.copy2(os.path.join(self.pic_dir, f"{self.filename}-{i:04}.png"), self.usb_path + "/PIMSLO")
-
-                    print("(create_gif): Copied GIF to USB drive")
-                break  # Exit the loop if the task is successful
+                        src = os.path.join(self.pic_dir, f"{self.filename}-{i:04}.png")
+                        if os.path.exists(src):
+                            shutil.copy2(src, self.usb_path + "/PIMSLO")
+                    print("(create_gif) Copied to USB")
+                return  # Success
 
             except Exception as e:
-                retry_count += 1
-                print(f"(create_gif) Error: {str(e)}")
-                error_window = Window(self.app, title="Error",
-                                    height=200, width=400)
-                error_text = Text(error_window, text=f"Error creating GIF: {(e)}\nRetrying {retry_count}/{max_retries}", size=14)
-                quit_button = PushButton(
-                    error_window, text="QUIT", command=lambda: setattr(self, 'quit_retrying', True))
-                error_window.show()
-                time.sleep(3)
+                print(f"(create_gif) Error (attempt {attempt+1}/{max_retries}): {e}")
+                time.sleep(1)
                 error_window.destroy()
 
         return quit_retrying

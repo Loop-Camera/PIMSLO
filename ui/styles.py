@@ -94,9 +94,9 @@ QPushButton#statusButton {{
     border: none;
     border-radius: 0;
     color: {TEXT_PRIMARY};
-    font-size: {FONT_SIZE_SM};
-    padding: 4px 8px;
-    min-height: 28px;
+    font-size: {FONT_SIZE};
+    padding: 8px 8px;
+    min-height: 48px;
 }}
 
 QPushButton#statusButton:hover {{
@@ -107,6 +107,8 @@ QPushButton#activeMode {{
     background-color: {ACCENT};
     color: {TEXT_DARK};
     font-weight: bold;
+    min-height: 48px;
+    font-size: {FONT_SIZE};
 }}
 
 QPushButton#shutterButton {{

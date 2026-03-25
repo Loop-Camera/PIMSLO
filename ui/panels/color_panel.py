@@ -1,7 +1,7 @@
 """Color settings panel - Saturation, Contrast, Sharpness controls."""
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QSlider, QCheckBox, QSizePolicy
+    QPushButton, QSlider, QCheckBox, QSizePolicy, QScrollArea
 )
 from PyQt5.QtCore import Qt, pyqtSignal
 
@@ -47,7 +47,20 @@ class ColorPanel(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        # Close button at top so it's always reachable
+        close_btn = QPushButton("Close")
+        close_btn.setObjectName("closeButton")
+        close_btn.clicked.connect(self._close)
+        outer.addWidget(close_btn)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("QScrollArea { border: none; background: transparent; } QWidget { background: transparent; }")
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(6)
 
@@ -109,18 +122,14 @@ class ColorPanel(QWidget):
         self.sharp_value.hide()
         layout.addWidget(self.sharp_value)
 
-        layout.addStretch(1)
-
         # Connect slider value changes — update BOTH display AND pimslo attributes
         self.sat_slider.valueChanged.connect(self._on_saturation_changed)
         self.con_slider.valueChanged.connect(self._on_contrast_changed)
         self.sharp_slider.valueChanged.connect(self._on_sharpness_changed)
 
-        # Close button
-        close_btn = QPushButton("Close")
-        close_btn.setObjectName("closeButton")
-        close_btn.clicked.connect(self._close)
-        layout.addWidget(close_btn)
+        layout.addStretch(1)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
 
         # Restore state from pimslo
         if getattr(self.pimslo, 'saturation_state', False):
