@@ -19,7 +19,8 @@ if SIMULATE:
 from rainbowio import colorwheel
 from adafruit_seesaw import seesaw, neopixel, rotaryio, digitalio
 from adafruit_extended_bus import ExtendedI2C as I2C
-from guizero import App, Text, Window, Picture, PushButton, Box, ListBox, ButtonGroup, utilities, Slider, CheckBox, yesno
+from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt5.QtCore import QTimer
 from os import popen, path
 import socket
 import urllib.request
@@ -387,11 +388,13 @@ class PIMSLO(threading.Thread):
             print(f"Cleaning Up")
             self.cleanup()
         
-        self.app = App(title="PIMSLO", bg="black", width=1280, height=960)
-        if not SIMULATE:
-            # Make application fullscreen and remove the cursor
-            self.app.tk.attributes("-fullscreen", True)
-            self.app.tk.config(cursor="none")
+        # Create PyQt5 application and main window
+        self._simulate = SIMULATE
+        self.qt_app = QApplication.instance() or QApplication(sys.argv)
+        from ui.main_window import PimsloMainWindow
+        self.window = PimsloMainWindow(self)
+        # Alias for backward compatibility in code that references self.app
+        self.app = self.qt_app
 
         # Create the I2C bus
         try:
@@ -488,10 +491,15 @@ class PIMSLO(threading.Thread):
             self.analog_gain_button.text="Analog Gain:OFF"
         
     def initialize_main_menu(self):
+        """Legacy - GUI is now handled by ui/main_window.py PimsloMainWindow."""
+        print("(initialize_main_menu) GUI initialized via PyQt5 PimsloMainWindow")
+        return
+
+    def _legacy_initialize_main_menu(self):
         print("(initialize_main_menu)Initialize Main Menu")
 
         # Spacer at the top
-        top_spacer = Box(self.app, align="top", height=20)
+        top_spacer = None  # Box(self.app, align="top", height=20)
 
         # Create the top menu bar
         self.top_menu = Box(self.app, align="top", layout="grid")
@@ -1596,7 +1604,8 @@ class PIMSLO(threading.Thread):
             self.host = "PIMSLO-SIM"
             self.ip_address = "127.0.0.1"
             self.ssid = "Simulation"
-            self.app.after(0, lambda: setattr(self.wifi_status_button, 'text', 'Wifi: SIM'))
+            if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                self.window.signals.wifi_updated.emit("WiFi: SIM")
             while True:
                 time.sleep(45)
             return
@@ -1614,14 +1623,13 @@ class PIMSLO(threading.Thread):
                     self.ssid = os.popen("iwgetid -r").read()
                     print(f'(wifi_check) HOTSPOT ENABLED ✅')
                     self.wifi_status = True
-                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: ON", grid=[5, 1], width=12, height=2, command=None)
-                    self.wifi_status_button.text_color = "white"
+                    if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                        self.window.signals.wifi_updated.emit("WiFi: ON")
                 except IndexError:
                     self.wifi_status = False
-                    print(
-                    f'(wifi_check) HOTSPOT DISABLED ❌')
-                    self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
-                    self.wifi_status_button.text_color = "white"
+                    print(f'(wifi_check) HOTSPOT DISABLED ❌')
+                    if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                        self.window.signals.wifi_updated.emit("WiFi: OFF")
             try:
                 response = urllib.request.urlopen('http://www.google.com')
                 self.internet_status = True
@@ -2100,9 +2108,11 @@ class PIMSLO(threading.Thread):
         time.sleep(5)
         while True:
             if SIMULATE:
-                self.battery.text = "BAT: 75% SIM"
+                text = "BAT: 75% SIM"
             else:
-                self.battery.text = get_battery()
+                text = get_battery()
+            if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                self.window.signals.battery_updated.emit(text)
             time.sleep(5)
 
     def check_wifi(self):
@@ -2164,162 +2174,83 @@ class PIMSLO(threading.Thread):
         if SIMULATE:
             self._sim_pic_preview()
             return
-        self.picam2 = Picamera2()
-        print("(pic_preview) Picam2 Initialized")
-        print("(pic_preview) Picam2 Configuration:")
-        # print(json.dumps(self.picam2.sensor_modes, indent=4))
-        window_height = 350
-        window_width = 630
-        preview_config = self.picam2.create_preview_configuration(
-            main={"size": (1920, 1080), "format": "YUV420"},
-            queue=False
-        )
-        preview_config["transform"] = libcamera.Transform(hflip=1, vflip=1)
-        self.picam2.configure(preview_config)
-
-        self.picam2.start_preview(Preview.QTGL, x=30, y=120,
-                                width=window_width, height=window_height)
-        self.picam2.start()
-
-        while(True):
-            print("(pic_preview) Preview Loop")
+        # Camera preview is now handled by the PyQt5 main window (QGlPicamera2 widget).
+        # This thread just handles capture triggering and control updates.
+        # Wait for the main window to initialize the camera
+        while not hasattr(self, 'picam2') or self.picam2 is None:
+            time.sleep(0.5)
+        print("(pic_preview) Camera ready, entering capture loop")
+        # Camera preview is embedded in the Qt window — no xdotool needed.
+        # Enter the capture wait loop.
+        while True:
+            print("(pic_preview) Waiting for capture trigger")
             self.red_led_on()
             ctrls = Controls(self.picam2)
-            time.sleep(1)
-            # Command to get the window ID
-            get_window_id_command = ['xdotool', 'search', '--name', 'QtGlPreview']
-            self.window_id = get_window_id(get_window_id_command)
-            print("(pic_preview) WindowID", self.window_id)
-            # Check if window ID was found
-            with interrupt_lock:
-                    interrupted = self.interrupt
-            if self.window_id and not interrupted:
-                # Move the window
-                subprocess.Popen(
-                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
-                # Activate the window
-                subprocess.Popen(['xdotool', 'windowactivate', self.window_id])
-            else:
-                print("(pic_preview) Window ID not found")
-            
-            while(1):
-                time.sleep(0.25)
-                self.create_filename()
-                self.setup_directories()
-                self.button_1.image = "./assets/imgs/red-0.png"
-                self.button_1.command = lambda: self.shutter_enable
-                self.shutter = False
-                self.allow_capture = True
-                error = False
-                time.sleep(0.25)
-                self.pic_path = os.path.join(self.pic_dir, "captured.png")
-                print("(pic_preview):", self.pic_path)
-                self.count = 0
-                count_limit = 8
-                self.minimized = False
-                if self.has_rotary_encoder:
-                    self.current_value = (int(self.encoder.position))
-                    self.previous_value = self.current_value
-                else:
-                    self.current_value = 0
-                    self.previous_value = 0
+            time.sleep(0.5)
+            self.create_filename()
+            self.setup_directories()
+            self.shutter = False
+            self.allow_capture = True
+            self.pic_path = os.path.join(self.pic_dir, "captured.png")
+            print(f"(pic_preview) Ready: {self.pic_path}")
 
-                # holds here until rotary is rotated or button on screen is pressed
-                while(self.rotary_encoder_full_revolution() == False):
-                    # Check if window ID was found
-                    with interrupt_lock:
-                        interrupted = self.interrupt
-                    if self.window_id:
-                        if not interrupted:
-                            self.count += 1
-                            if (self.count >= count_limit):
-                                self.count = 0
-                            if(self.count % 2 == 1):
-                                # Adjust the Size, Move the WIndow, and Activate the Window
-                                subprocess.Popen(
-                                    ['xdotool', 'windowsize', self.window_id, str(window_width), str(window_height)])
-                                time.sleep(0.25)
-                                subprocess.Popen(
-                                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
-                                time.sleep(0.25)
-                                subprocess.Popen(
-                                    ['xdotool', 'windowactivate', self.window_id])
-                                self.minimized = False
-                        elif self.color_window:
-                            self.count = self.count + 1
-                            if (self.count >= 3):
-                                # Adjust the Size
-                                subprocess.Popen(
-                                    ['xdotool', 'windowsize', self.window_id, str((2*window_width)/3), str((2*window_height)/2)])
-                                # Move the window
-                                subprocess.Popen(
-                                    ['xdotool', 'windowmove', self.window_id, '30', '120'])
-                                # Activate the window
-                                subprocess.Popen(
-                                    ['xdotool', 'windowactivate', self.window_id])
-                                self.count = 0
-                        elif interrupted:
-                            if(self.minimized == False):
-                                self.count = 0
-                                subprocess.Popen(
-                                    ['xdotool', 'windowminimize', self.window_id])
-                                self.minimized = True
-                        if(self.analog_ctrl_state and self.has_adc):
-                            analogue_gain = convert_exposure(self.chan0.voltage)
-                            ctrls.AnalogueGain = analogue_gain
-                            self.analog_gain_button.text = "Analog Gain:" + \
-                                str(analogue_gain)
-                        else:
-                            ctrls.AnalogueGain = 5
-                        if(self.brightness_ctrl_state and self.has_adc):
-                            brightness = convert_brightness(self.chan1.voltage)
-                            ctrls.Brightness = brightness
-                            self.brightness_button.text = "Brightness:" + str(brightness)
-                        else:
-                            ctrls.Brightness = 0
-                        if(self.saturation_state):
-                            ctrls.Saturation = self.saturation_slider.value
-                        else:
-                            if hasattr(ctrls, 'Saturation'):
-                                ctrls.Saturation = 1
-                        if(self.contrast_state):
-                            ctrls.Contrast = self.contrast_slider.value
-                        else:
-                            if hasattr(ctrls, 'Contrast'):
-                                ctrls.Contrast = 1
-                        if(self.sharpness_state):
-                            ctrls.Sharpness = self.sharpness_slider.value
-                        else:
-                            if hasattr(ctrls, 'Sharpness'):
-                                ctrls.Sharpness = 1
-                        if 'AfMode' not in self.picam2.camera_controls:
-                            print("SKIPPED (no AF available)")
-                        else:
-                            ctrls.AfMode = libcamera.controls.AfModeEnum.Continuous
-                            ctrls.AfSpeed = libcamera.controls.AfSpeedEnum.Fast
-                        controls_thread = threading.Thread(
-                            target=self.controls_wrapper, args=(ctrls,))
-                        controls_thread.start()
-                        controls_thread.join(timeout=3)
-                        if controls_thread.is_alive():
-                            print(f"(pic_preview):Controls did not complete in time")
-                        error = False
-                    elif error == False:
-                        print("(pic_preview) Cannot find Window ID or Window is not valid or in an Interrupt")
-                        error = True
-                self.button_1.command = lambda: None
-                print("(pic_preview) Rotary encoder triggered. Sending input to subprocess...")
-                start_time = time.time()
-                captured_image = self.capture_wrapper()
-                end_time = time.time()
-                capture_time = end_time - start_time
-               # format capture time to 2 decimal places
-                capture_time = round(capture_time, 2)
-                print(f"(pic_preview) Capture time: {capture_time} seconds")
-                subprocess.Popen(
-                    ['xdotool', 'windowminimize', self.window_id])
-                self.process_picture(captured_image)
-                time.sleep(1.5)
+            if self.has_rotary_encoder:
+                self.current_value = int(self.encoder.position)
+                self.previous_value = self.current_value
+            else:
+                self.current_value = 0
+                self.previous_value = 0
+
+            # Wait for shutter trigger (rotary encoder or button)
+            while self.rotary_encoder_full_revolution() == False:
+                with interrupt_lock:
+                    interrupted = self.interrupt
+                # Apply camera controls while waiting
+                if not interrupted:
+                    if self.analog_ctrl_state and self.has_adc:
+                        analogue_gain = convert_exposure(self.chan0.voltage)
+                        ctrls.AnalogueGain = analogue_gain
+                        if hasattr(self, 'window'):
+                            self.window.signals.gain_updated.emit(f"AG:{analogue_gain}")
+                    else:
+                        ctrls.AnalogueGain = 5
+                    if self.brightness_ctrl_state and self.has_adc:
+                        brightness = convert_brightness(self.chan1.voltage)
+                        ctrls.Brightness = brightness
+                        if hasattr(self, 'window'):
+                            self.window.signals.brightness_updated.emit(f"BR:{brightness}")
+                    else:
+                        ctrls.Brightness = 0
+                    if self.saturation_state:
+                        ctrls.Saturation = getattr(self, '_saturation_val', 1)
+                    else:
+                        ctrls.Saturation = 1
+                    if self.contrast_state:
+                        ctrls.Contrast = getattr(self, '_contrast_val', 1)
+                    else:
+                        ctrls.Contrast = 1
+                    if self.sharpness_state:
+                        ctrls.Sharpness = getattr(self, '_sharpness_val', 1)
+                    else:
+                        ctrls.Sharpness = 1
+                    if 'AfMode' not in self.picam2.camera_controls:
+                        pass
+                    else:
+                        ctrls.AfMode = libcamera.controls.AfModeEnum.Continuous
+                        ctrls.AfSpeed = libcamera.controls.AfSpeedEnum.Fast
+                    controls_thread = threading.Thread(
+                        target=self.controls_wrapper, args=(ctrls,))
+                    controls_thread.start()
+                    controls_thread.join(timeout=3)
+
+            # Capture triggered
+            print("(pic_preview) Shutter triggered, capturing...")
+            start_time = time.time()
+            captured_image = self.capture_wrapper()
+            capture_time = round(time.time() - start_time, 2)
+            print(f"(pic_preview) Capture time: {capture_time}s")
+            self.process_picture(captured_image)
+            time.sleep(1)
 
     def _sim_pic_preview(self):
         """Simulation mode: show viewfinder image, wait for shutter, generate test image."""
@@ -2371,16 +2302,43 @@ class PIMSLO(threading.Thread):
         self.button_1.command = lambda: None
 
     def run(self):
-        self.initialize_main_menu()
+        # Show the PyQt5 window
+        self.window.show()
+        self.window.setup_camera_preview()
+
+        # Start background threads
         self.battery_thread = threading.Thread(target=self.update_battery_text, daemon=True)
         self.battery_thread.start()
-        self.preview_picture_thread = threading.Thread(target=self.pic_preview, daemon=True)
-        self.preview_picture_thread.start()
+        if not SIMULATE:
+            self.preview_picture_thread = threading.Thread(target=self.pic_preview, daemon=True)
+            self.preview_picture_thread.start()
+        else:
+            self._sim_preview_thread = threading.Thread(target=self._sim_capture_loop, daemon=True)
+            self._sim_preview_thread.start()
         self.gpio_thread = threading.Thread(target=self.gpio_switch, daemon=True)
         self.gpio_thread.start()
         self.wifi_thread = threading.Thread(target=self.wifi_check, daemon=True)
         self.wifi_thread.start()
-        self.app.display()
+
+        # Enter Qt event loop (blocking)
+        sys.exit(self.qt_app.exec_())
+
+    def _sim_capture_loop(self):
+        """Simulation mode: wait for shutter press, generate test image."""
+        while True:
+            time.sleep(0.5)
+            self.create_filename()
+            self.setup_directories()
+            self.shutter = False
+            self.allow_capture = True
+
+            while not self.shutter:
+                time.sleep(0.25)
+
+            self.allow_capture = False
+            test_image = generate_test_image()
+            self.process_picture(test_image)
+            time.sleep(1)
                 
     def kill_recording(self):
         print("Killing Recording...")

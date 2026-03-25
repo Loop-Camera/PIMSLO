@@ -1,7 +1,7 @@
 # Requirements for running PIMSLO in simulation mode (no Pi hardware needed)
 # Install: pip install -r requirements-sim.txt
 # Run:     python pimslo.py --simulate
-guizero[images]
+PyQt5
 Pillow
 qrcode[pil]
 psutil

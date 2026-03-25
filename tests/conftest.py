@@ -11,7 +11,8 @@ from unittest.mock import MagicMock
 _MOCK_MODULES = [
     'RPi', 'RPi.GPIO',
     'picamera', 'picamera2', 'picamera2.controls',
-    'guizero', 'guizero.app', 'guizero.widgets',
+    'guizero', 'guizero.app', 'guizero.widgets',  # Legacy
+    'PyQt5', 'PyQt5.QtWidgets', 'PyQt5.QtCore', 'PyQt5.QtGui',
     'board', 'digitalio', 'busio',
     'gpiozero',
     'adafruit_seesaw', 'adafruit_seesaw.seesaw', 'adafruit_seesaw.neopixel',
