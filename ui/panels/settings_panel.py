@@ -141,14 +141,13 @@ class SettingsPanel(QWidget):
         slider.setFixedHeight(40)
 
         def on_change(idx):
+            from pimslo import save_file, PIMSLO_CONFIG_FILE, config, SIMULATE
             val = options[idx]
             self._sleep_label.setText(f"{val} seconds")
             self.pimslo.config['screen_timeout'] = val
-            self.pimslo.encoder_threshold = self.pimslo.config.get('encoder_sensitivity', 10)
             # Apply immediately
             if not SIMULATE:
                 os.popen(f"DISPLAY=:0 xset dpms {val} {val} {val}").read()
-            from pimslo import save_file, PIMSLO_CONFIG_FILE, config, SIMULATE
             config.update(self.pimslo.config)
             save_file(PIMSLO_CONFIG_FILE, config)
 
@@ -181,15 +180,15 @@ class SettingsPanel(QWidget):
         slider.setValue(current)
         slider.setFixedHeight(40)
 
-        def on_change(val):
+        def on_enc_change(val):
+            from pimslo import save_file, PIMSLO_CONFIG_FILE, config
             self._enc_label.setText(f"Threshold: {val} steps")
             self.pimslo.config['encoder_sensitivity'] = val
             self.pimslo.encoder_threshold = val
-            from pimslo import save_file, PIMSLO_CONFIG_FILE, config
             config.update(self.pimslo.config)
             save_file(PIMSLO_CONFIG_FILE, config)
 
-        slider.valueChanged.connect(on_change)
+        slider.valueChanged.connect(on_enc_change)
         self._settings_layout.addWidget(slider)
 
     def _show_about(self):
