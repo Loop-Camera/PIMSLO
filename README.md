@@ -115,12 +115,29 @@ Open **Gallery** to browse captured GIFs. New captures appear within seconds wit
 
 ### WiFi Setup
 
-PIMSLO uses a single WiFi adapter (no USB dongle). On boot:
+PIMSLO uses a single WiFi adapter (no USB dongle needed). On boot:
 
-1. Tries saved networks for 30 seconds
-2. If none found, creates AP: **SSID** `Pimslo` / **Password** `pimslo123`
-3. Connect from your phone and open `http://10.3.141.1/`
-4. Select your network, enter password — PIMSLO connects and remembers it
+1. PIMSLO tries to connect to any saved/known WiFi networks (30 seconds)
+2. If no known network is found, it creates a WiFi access point:
+   - **SSID**: `Pimslo`
+   - **Password**: `pimslo123`
+3. Connect to the `Pimslo` network from your phone or laptop
+4. A captive portal opens automatically at `http://10.3.141.1/`
+5. Scan for nearby networks, select yours, enter the password
+6. PIMSLO connects and **remembers the network** for next time
+
+![WiFi Portal](assets/wifi_portal_screenshot.png)
+
+**Networks are remembered** — you only need to configure WiFi once per location. On subsequent boots, PIMSLO auto-connects to any saved network without needing the portal.
+
+To manage or delete saved networks, connect to the AP and open the **Saved** tab in the portal.
+
+#### First-time WiFi install (new device)
+
+```bash
+sudo bash wifi/install_wifi.sh
+sudo systemctl start pimslo-wifi
+```
 
 ### Simulation Mode
 
