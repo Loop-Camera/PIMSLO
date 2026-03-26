@@ -149,6 +149,46 @@ Simulates rotary encoder movement while Gallery is open:
 - Boundary check: can't scroll past first/last item
 - After closing gallery, encoder returns to capture mode
 
+### Multi-Capture Test
+
+```bash
+pm2 stop pimslo
+DISPLAY=:0 python3 tests/test_multi_capture.py
+# Screenshots + log saved to /tmp/pimslo_multi_capture_test/
+```
+
+Takes 3 sequential photos via the shutter button and verifies:
+- Each shutter press is consumed by the capture loop
+- Background processing creates placeholder, grid preview, then GIF
+- All 3 GIFs exist and are non-empty after completion
+- All 3 appear in the Gallery
+
+### Settings Panel Test
+
+```bash
+DISPLAY=:0 python3 tests/test_settings_panel.py
+# Screenshots saved to /tmp/pimslo_settings_test/
+```
+
+Tests Sleep Timer and Crank Sensitivity sliders:
+- Adjusts sleep timer (30s, 300s, back to 90s), verifies config updates
+- Adjusts encoder sensitivity (5, 20, back to 10), verifies threshold updates
+- Tests About, WiFi sub-panels
+- 15 tests total
+
+### New Features Integration Test
+
+```bash
+DISPLAY=:0 python3 tests/test_new_features.py
+# Screenshots saved to /tmp/pimslo_new_features_test/
+```
+
+Tests all 4 feature issues:
+- Background processing: 2 concurrent captures, both produce GIFs
+- Encoder sensitivity: threshold changes affect capture triggering
+- Screen timeout: config value updates correctly
+- Autofocus: Auto/Manual toggle, lens position slider, mode persistence
+
 ## Adding New Tests
 
 1. **Mock tests**: Add to existing files or create new `tests/test_*.py` files. Mark with `@pytest.mark.mock`.
