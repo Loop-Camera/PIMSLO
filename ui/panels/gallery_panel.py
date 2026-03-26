@@ -40,17 +40,18 @@ class GalleryPanel(QWidget):
         layout.addWidget(title)
 
         # Navigation buttons — tall touch targets
-        BTN_STYLE = "min-height: 50px; font-size: 15px;"
+        NAV_STYLE = "min-height: 54px; font-size: 16px;"
+        ACT_STYLE = "min-height: 44px; font-size: 14px;"
 
         self.prev_btn = QPushButton("◀ Prev")
         self.prev_btn.setObjectName("panelButton")
-        self.prev_btn.setStyleSheet(BTN_STYLE)
+        self.prev_btn.setStyleSheet(NAV_STYLE)
         self.prev_btn.clicked.connect(self._prev_file)
         layout.addWidget(self.prev_btn)
 
         self.next_btn = QPushButton("Next ▶")
         self.next_btn.setObjectName("panelButton")
-        self.next_btn.setStyleSheet(BTN_STYLE)
+        self.next_btn.setStyleSheet(NAV_STYLE)
         self.next_btn.clicked.connect(self._next_file)
         layout.addWidget(self.next_btn)
 
@@ -58,13 +59,19 @@ class GalleryPanel(QWidget):
 
         self.delete_btn = QPushButton("Delete")
         self.delete_btn.setObjectName("dangerButton")
-        self.delete_btn.setStyleSheet("min-height: 40px;")
+        self.delete_btn.setStyleSheet(ACT_STYLE)
         self.delete_btn.clicked.connect(self._delete_file)
         layout.addWidget(self.delete_btn)
 
+        self.delete_all_btn = QPushButton("Delete All")
+        self.delete_all_btn.setObjectName("dangerButton")
+        self.delete_all_btn.setStyleSheet(ACT_STYLE)
+        self.delete_all_btn.clicked.connect(self._delete_all)
+        layout.addWidget(self.delete_all_btn)
+
         close_btn = QPushButton("Close")
         close_btn.setObjectName("closeButton")
-        close_btn.setStyleSheet("min-height: 40px;")
+        close_btn.setStyleSheet(ACT_STYLE)
         close_btn.clicked.connect(self._close)
         layout.addWidget(close_btn)
 
