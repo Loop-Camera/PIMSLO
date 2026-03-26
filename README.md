@@ -91,19 +91,30 @@ DISPLAY=:0 python3 -m pytest tests/ -v
 
 See [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md) for the full testing guide.
 
-### Web Interface
+### WiFi Setup
 
-Access the web interface at `http://{HOSTNAME}.local`
-- Username: admin
-- Password: pimslo
+PIMSLO uses a single WiFi adapter (no USB dongle needed). On first boot:
 
-### Wireless Access Point
+1. PIMSLO tries to connect to any saved/known WiFi networks (30 seconds)
+2. If no known network is found, it creates a WiFi access point:
+   - **SSID**: `Pimslo`
+   - **Password**: `pimslo123`
+3. Connect to the `Pimslo` network from your phone/laptop
+4. A captive portal opens at `http://10.3.141.1/`
+5. Select your WiFi network, enter the password, and PIMSLO connects
 
-Connect to the PIMSLO wireless access point:
-- SSID: Pimslo
-- Passphrase: pimslo123
+![WiFi Portal](assets/wifi_portal_screenshot.png)
 
-You should be able to reach the device at `10.0.1.2` on Windows or `10.0.0.2` on Linux/OSX. Or `{HOSTNAME}.local` on all platforms if connected via USB-C OTG into the Raspberry Pi
+**Networks are remembered** — you only need to set up WiFi once per location. On subsequent boots, PIMSLO auto-connects to any saved network.
+
+To manage saved networks, connect to the AP and open the "Saved" tab in the portal.
+
+#### WiFi Setup (first time on a new device)
+
+```bash
+sudo bash wifi/install_wifi.sh
+sudo systemctl start pimslo-wifi
+```
 
 ### Manually Creating GIFs/MP4s
 
