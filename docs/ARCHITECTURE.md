@@ -2,7 +2,7 @@
 
 ## Overview
 
-PIMSLO is a single-file Python application (`pimslo.py`, ~3600 lines) that controls a stereoscopic camera device built on a Raspberry Pi 4B. It uses guizero (tkinter) for the GUI, picamera2 for camera control, and various Adafruit I2C peripherals for hardware input.
+PIMSLO is a modular Python application that controls a stereoscopic camera device built on a Raspberry Pi 4B. It uses PyQt5 for the GUI with an embedded camera preview (QGlPicamera2), picamera2 for camera control, and various Adafruit I2C peripherals for hardware input. The codebase is organized into: `pimslo.py` (main class, ~1100 lines), `utils.py` (utility functions), `ui/` (PyQt5 GUI), `wifi/` (network management), and `simulation.py` (hardware mocks).
 
 ## Entry Point
 
