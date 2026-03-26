@@ -72,8 +72,7 @@ def run_all_tests(p, w):
 
     # ===== 2. STATUS BAR =====
     print("\n[2] Status Bar")
-    check("Photo button exists", hasattr(w.status_bar, 'photo_btn'))
-    check("Video button exists", hasattr(w.status_bar, 'video_btn'))
+    check("Logo button exists", hasattr(w.status_bar, 'logo_btn'))
     check("Gain button exists", hasattr(w.status_bar, 'gain_btn'))
     check("Brightness button exists", hasattr(w.status_bar, 'brightness_btn'))
     check("WiFi button exists", hasattr(w.status_bar, 'wifi_btn'))

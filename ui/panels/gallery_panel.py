@@ -39,31 +39,39 @@ class GalleryPanel(QWidget):
         title.setObjectName("panelTitle")
         layout.addWidget(title)
 
-        # Navigation buttons
-        self.prev_btn = QPushButton("Previous")
+        # Navigation buttons — tall touch targets
+        NAV_STYLE = "min-height: 54px; font-size: 16px;"
+        ACT_STYLE = "min-height: 44px; font-size: 14px;"
+
+        self.prev_btn = QPushButton("◀ Prev")
         self.prev_btn.setObjectName("panelButton")
+        self.prev_btn.setStyleSheet(NAV_STYLE)
         self.prev_btn.clicked.connect(self._prev_file)
         layout.addWidget(self.prev_btn)
 
-        self.next_btn = QPushButton("Next")
+        self.next_btn = QPushButton("Next ▶")
         self.next_btn.setObjectName("panelButton")
+        self.next_btn.setStyleSheet(NAV_STYLE)
         self.next_btn.clicked.connect(self._next_file)
         layout.addWidget(self.next_btn)
 
+        layout.addStretch(1)
+
         self.delete_btn = QPushButton("Delete")
         self.delete_btn.setObjectName("dangerButton")
+        self.delete_btn.setStyleSheet(ACT_STYLE)
         self.delete_btn.clicked.connect(self._delete_file)
         layout.addWidget(self.delete_btn)
 
         self.delete_all_btn = QPushButton("Delete All")
         self.delete_all_btn.setObjectName("dangerButton")
+        self.delete_all_btn.setStyleSheet(ACT_STYLE)
         self.delete_all_btn.clicked.connect(self._delete_all)
         layout.addWidget(self.delete_all_btn)
 
-        layout.addStretch(1)
-
         close_btn = QPushButton("Close")
         close_btn.setObjectName("closeButton")
+        close_btn.setStyleSheet(ACT_STYLE)
         close_btn.clicked.connect(self._close)
         layout.addWidget(close_btn)
 
@@ -261,18 +269,25 @@ class GalleryPanel(QWidget):
                 self.preview_label.setText("No preview available")
 
     def on_encoder_moved(self, delta):
-        """Handle rotary encoder movement — navigate the file list."""
+        """Handle rotary encoder movement — navigate the file list with debounce."""
         if not self.file_list or self.file_list.count() == 0:
             return
-        row = self.file_list.currentRow()
-        if delta > 0:
-            # CW rotation — next item
-            if row < self.file_list.count() - 1:
-                self.file_list.setCurrentRow(row + 1)
-        elif delta < 0:
-            # CCW rotation — previous item
-            if row > 0:
-                self.file_list.setCurrentRow(row - 1)
+
+        # Accumulate small deltas and only navigate when threshold crossed
+        if not hasattr(self, '_encoder_accum'):
+            self._encoder_accum = 0
+        self._encoder_accum += delta
+
+        # Navigate when accumulated movement crosses threshold (2 steps)
+        if abs(self._encoder_accum) >= 2:
+            row = self.file_list.currentRow()
+            if self._encoder_accum > 0:
+                if row < self.file_list.count() - 1:
+                    self.file_list.setCurrentRow(row + 1)
+            else:
+                if row > 0:
+                    self.file_list.setCurrentRow(row - 1)
+            self._encoder_accum = 0
 
     def _prev_file(self):
         row = self.file_list.currentRow()

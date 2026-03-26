@@ -188,35 +188,23 @@ class TestConvertExposure:
 
 class TestGetBattery:
     def test_valid_response(self):
-        mock_popen = MagicMock(return_value=MagicMock(read=MagicMock(return_value='battery: 85.0\n')))
-        pimslo.popen = mock_popen
-        try:
-            result = pimslo.get_battery()
+        import utils
+        with patch('utils.popen', return_value=MagicMock(read=MagicMock(return_value='battery: 85.0\n'))):
+            result = utils.get_battery()
             assert 'BATTERY' in result
             assert '85' in result
-        finally:
-            from os import popen
-            pimslo.popen = popen
 
     def test_no_response(self):
-        mock_popen = MagicMock(return_value=MagicMock(read=MagicMock(return_value='')))
-        pimslo.popen = mock_popen
-        try:
-            result = pimslo.get_battery()
+        import utils
+        with patch('utils.popen', return_value=MagicMock(read=MagicMock(return_value=''))):
+            result = utils.get_battery()
             assert result == ""
-        finally:
-            from os import popen
-            pimslo.popen = popen
 
     def test_invalid_value(self):
-        mock_popen = MagicMock(return_value=MagicMock(read=MagicMock(return_value='battery: abc\n')))
-        pimslo.popen = mock_popen
-        try:
-            result = pimslo.get_battery()
+        import utils
+        with patch('utils.popen', return_value=MagicMock(read=MagicMock(return_value='battery: abc\n'))):
+            result = utils.get_battery()
             assert result == "Invalid Battery Value"
-        finally:
-            from os import popen
-            pimslo.popen = popen
 
 
 # --- preform_crop ---
@@ -247,24 +235,26 @@ class TestPreformCrop:
 
 class TestReadAndIncrementPhotoNumber:
     def test_increments(self, tmp_path):
+        import utils
         config_path = str(tmp_path / "config.json")
         config_data = {"photo_number": 5}
         with open(config_path, 'w') as f:
             json.dump(config_data, f)
 
-        with patch('pimslo.PIMSLO_CONFIG_FILE', config_path):
-            result = pimslo.read_and_increment_photo_number(config_data)
-            assert result == 5
-            assert config_data["photo_number"] == 6
+        result = utils.read_and_increment_photo_number(config_data, config_path)
+        assert result == 5
+        assert config_data["photo_number"] == 6
 
     def test_missing_key_returns_random(self):
+        import utils
         config_data = {}
-        with patch('pimslo.save_file'):
-            result = pimslo.read_and_increment_photo_number(config_data)
+        with patch('utils.save_file'):
+            result = utils.read_and_increment_photo_number(config_data, '/tmp/dummy.json')
             assert 1 <= result <= 999999
 
     def test_none_value_returns_random(self):
+        import utils
         config_data = {"photo_number": None}
-        with patch('pimslo.save_file'):
-            result = pimslo.read_and_increment_photo_number(config_data)
+        with patch('utils.save_file'):
+            result = utils.read_and_increment_photo_number(config_data, '/tmp/dummy.json')
             assert 1 <= result <= 999999

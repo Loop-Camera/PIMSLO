@@ -24,11 +24,8 @@ class StatusBar(QWidget):
         layout.setContentsMargins(2, 2, 2, 2)
         layout.setSpacing(1)
 
-        self.photo_btn = QPushButton("PHOTO")
-        self.photo_btn.setObjectName("activeMode")
-
-        self.video_btn = QPushButton("VIDEO")
-        self.video_btn.setObjectName("statusButton")
+        self.logo_btn = QPushButton("PIMSLO")
+        self.logo_btn.setObjectName("activeMode")
 
         self.gain_btn = QPushButton("AG:OFF")
         self.gain_btn.setObjectName("statusButton")
@@ -42,25 +39,14 @@ class StatusBar(QWidget):
         self.battery_btn = QPushButton("BAT:--%")
         self.battery_btn.setObjectName("statusButton")
 
-        layout.addWidget(self.photo_btn, 1)
-        layout.addWidget(self.video_btn, 1)
+        layout.addWidget(self.logo_btn, 1)
         layout.addWidget(self.gain_btn, 1)
         layout.addWidget(self.brightness_btn, 1)
         layout.addWidget(self.wifi_btn, 1)
         layout.addWidget(self.battery_btn, 1)
 
     def set_photo_mode(self, is_photo):
-        if is_photo:
-            self.photo_btn.setObjectName("activeMode")
-            self.video_btn.setObjectName("statusButton")
-        else:
-            self.photo_btn.setObjectName("statusButton")
-            self.video_btn.setObjectName("activeMode")
-        # Force style refresh
-        self.photo_btn.style().unpolish(self.photo_btn)
-        self.photo_btn.style().polish(self.photo_btn)
-        self.video_btn.style().unpolish(self.video_btn)
-        self.video_btn.style().polish(self.video_btn)
+        pass  # Photo/Video toggle removed — PIMSLO logo is always shown
 
     def set_battery(self, text):
         self.battery_btn.setText(text)
