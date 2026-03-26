@@ -5,86 +5,152 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PIMSLO WiFi Setup</title>
     <style>
+        /* Matches ui/styles.py color palette exactly */
+        :root {
+            --bg-dark: #0a0a0a;
+            --bg-panel: #111122;
+            --bg-button: #1a1a2e;
+            --bg-button-hover: #16213e;
+            --bg-input: #0f0f1e;
+            --accent: #cc2233;
+            --accent-bright: #ff4455;
+            --accent-dim: #991122;
+            --text-primary: #e0e0e0;
+            --text-secondary: #888899;
+            --text-dark: #0a0a0a;
+            --text-danger: #ff4455;
+            --text-success: #44ff88;
+            --border: #2a2a4a;
+            --border-accent: #cc2233;
+        }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: 'Courier New', monospace;
-            background: #0a0a0a; color: #e0e0e0;
-            max-width: 480px; margin: 0 auto; padding: 16px;
+            font-family: 'Courier New', Courier, monospace;
+            background: var(--bg-dark); color: var(--text-primary);
+            max-width: 500px; margin: 0 auto; padding: 12px;
+            min-height: 100vh;
         }
-        h1 { color: #ff4455; font-size: 28px; text-align: center; margin: 16px 0; }
-        h2 { color: #ff4455; font-size: 18px; margin: 16px 0 8px; }
-        .subtitle { color: #888; text-align: center; font-size: 12px; margin-bottom: 20px; }
+        /* Header — matches PIMSLO status bar */
+        .header {
+            background: var(--accent); color: var(--text-dark);
+            padding: 14px 20px; border-radius: 6px;
+            text-align: center; margin-bottom: 16px;
+            font-weight: bold; font-size: 22px;
+            letter-spacing: 2px;
+        }
+        .subtitle {
+            color: var(--text-secondary); text-align: center;
+            font-size: 11px; margin-bottom: 16px;
+        }
+        /* Cards */
         .card {
-            background: #111122; border: 1px solid #2a2a4a;
-            border-radius: 8px; padding: 12px; margin-bottom: 12px;
+            background: var(--bg-panel); border: 1px solid var(--border);
+            border-radius: 6px; padding: 12px; margin-bottom: 12px;
         }
+        h2 {
+            color: var(--accent-bright); font-size: 16px;
+            margin: 12px 0 8px; letter-spacing: 1px;
+        }
+        /* Network list items — matches gallery panel styling */
         .network {
             display: flex; align-items: center; justify-content: space-between;
-            padding: 12px; margin: 4px 0; background: #1a1a2e;
-            border: 1px solid #2a2a4a; border-radius: 6px; cursor: pointer;
+            padding: 14px 12px; margin: 4px 0; background: var(--bg-button);
+            border: 1px solid var(--border); border-radius: 5px; cursor: pointer;
+            transition: border-color 0.15s;
         }
-        .network:hover { border-color: #ff4455; }
-        .network.saved { border-left: 3px solid #44ff88; }
+        .network:hover { border-color: var(--accent); }
+        .network:active { background: var(--accent-dim); }
+        .network.saved { border-left: 3px solid var(--text-success); }
         .network-info { flex: 1; }
-        .network-ssid { font-size: 16px; font-weight: bold; }
-        .network-meta { font-size: 11px; color: #888; margin-top: 2px; }
-        .signal-bars { font-size: 18px; margin-left: 8px; }
+        .network-ssid { font-size: 15px; font-weight: bold; }
+        .network-meta { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+        .signal { font-size: 16px; margin-left: 10px; color: var(--text-secondary); }
+        /* Buttons — matches QPushButton panelButton/dangerButton/closeButton */
         .btn {
             display: block; width: 100%; padding: 14px;
-            font-family: 'Courier New', monospace; font-size: 16px;
-            border: 1px solid #2a2a4a; border-radius: 6px;
+            font-family: 'Courier New', Courier, monospace; font-size: 14px;
+            border: 1px solid var(--border); border-radius: 5px;
             cursor: pointer; text-align: center; margin: 6px 0;
+            letter-spacing: 0.5px; transition: all 0.15s;
         }
-        .btn-primary { background: #cc2233; color: white; border-color: #ff4455; }
-        .btn-primary:hover { background: #ff4455; }
-        .btn-secondary { background: #1a1a2e; color: #e0e0e0; }
-        .btn-secondary:hover { background: #16213e; }
-        .btn-danger { background: #331111; color: #ff4455; border-color: #552222; }
-        .btn-danger:hover { background: #441111; }
+        .btn-primary {
+            background: var(--accent); color: var(--text-dark);
+            border-color: var(--accent-bright); font-weight: bold;
+        }
+        .btn-primary:hover { background: var(--accent-bright); }
+        .btn-secondary {
+            background: var(--bg-button); color: var(--accent-bright);
+            border-color: var(--border);
+        }
+        .btn-secondary:hover { background: var(--bg-button-hover); border-color: var(--accent); }
+        .btn-danger {
+            background: #331111; color: var(--text-danger);
+            border-color: #552222;
+        }
+        .btn-danger:hover { background: #441111; border-color: var(--text-danger); }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        /* Inputs — matches QSlider/QInput styling */
         input[type="password"], input[type="text"] {
             width: 100%; padding: 12px; margin: 8px 0;
-            font-family: 'Courier New', monospace; font-size: 16px;
-            background: #0f0f1e; color: #e0e0e0;
-            border: 1px solid #2a2a4a; border-radius: 6px;
+            font-family: 'Courier New', Courier, monospace; font-size: 14px;
+            background: var(--bg-input); color: var(--text-primary);
+            border: 1px solid var(--border); border-radius: 5px;
         }
-        input:focus { outline: none; border-color: #ff4455; }
-        .status { padding: 12px; text-align: center; border-radius: 6px; margin: 8px 0; }
-        .status-ok { background: #112211; color: #44ff88; border: 1px solid #44ff88; }
-        .status-err { background: #221111; color: #ff4455; border: 1px solid #ff4455; }
-        .status-info { background: #111122; color: #aaaacc; border: 1px solid #2a2a4a; }
-        .spinner { display: inline-block; width: 16px; height: 16px;
-            border: 2px solid #888; border-top-color: #ff4455;
-            border-radius: 50%; animation: spin 0.8s linear infinite;
+        input:focus { outline: none; border-color: var(--accent); }
+        /* Status banners */
+        .status {
+            padding: 12px; text-align: center; border-radius: 5px;
+            margin: 8px 0; font-size: 13px;
+        }
+        .status-ok { background: #112211; color: var(--text-success); border: 1px solid var(--text-success); }
+        .status-err { background: #221111; color: var(--text-danger); border: 1px solid var(--text-danger); }
+        .status-info { background: var(--bg-panel); color: #aaaacc; border: 1px solid var(--border); }
+        /* Spinner */
+        .spinner {
+            display: inline-block; width: 14px; height: 14px;
+            border: 2px solid var(--border); border-top-color: var(--accent-bright);
+            border-radius: 50%; animation: spin 0.7s linear infinite;
+            vertical-align: middle; margin-right: 6px;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
         .hidden { display: none; }
-        .tab-bar { display: flex; gap: 4px; margin-bottom: 12px; }
-        .tab { flex: 1; padding: 10px; text-align: center; font-size: 14px;
-            background: #1a1a2e; color: #888; border: 1px solid #2a2a4a;
-            border-radius: 6px; cursor: pointer;
+        /* Tabs — matches panelButton active/inactive */
+        .tab-bar { display: flex; gap: 4px; margin-bottom: 14px; }
+        .tab {
+            flex: 1; padding: 12px; text-align: center; font-size: 13px;
+            background: var(--bg-button); color: var(--accent-bright);
+            border: 1px solid var(--border); border-radius: 5px;
+            cursor: pointer; transition: all 0.15s; font-weight: bold;
         }
-        .tab.active { background: #cc2233; color: white; border-color: #ff4455; }
-        .saved-network {
+        .tab:hover { border-color: var(--accent); }
+        .tab.active {
+            background: var(--accent); color: var(--text-dark);
+            border-color: var(--accent-bright);
+        }
+        /* Saved network items */
+        .saved-item {
             display: flex; align-items: center; justify-content: space-between;
-            padding: 10px; margin: 4px 0; background: #1a1a2e;
-            border: 1px solid #2a2a4a; border-radius: 6px;
+            padding: 12px; margin: 4px 0; background: var(--bg-button);
+            border: 1px solid var(--border); border-radius: 5px;
         }
-        .delete-btn {
-            background: #331111; color: #ff4455; border: 1px solid #552222;
-            padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px;
+        .saved-item span { font-size: 14px; }
+        .del-btn {
+            background: #331111; color: var(--text-danger); border: 1px solid #552222;
+            padding: 6px 14px; border-radius: 4px; cursor: pointer;
+            font-family: 'Courier New', monospace; font-size: 12px;
         }
-        .delete-btn:hover { background: #551111; }
+        .del-btn:hover { background: #551111; border-color: var(--text-danger); }
     </style>
 </head>
 <body>
-    <h1>PIMSLO</h1>
+    <!-- Header — styled like PIMSLO status bar activeMode button -->
+    <div class="header">PIMSLO</div>
     <p class="subtitle">WiFi Setup</p>
 
-    <!-- Status -->
+    <!-- Connection status -->
     <div id="status-bar" class="hidden"></div>
 
-    <!-- Tabs -->
+    <!-- Tab bar -->
     <div class="tab-bar">
         <div class="tab active" onclick="showTab('scan')" id="tab-scan">Networks</div>
         <div class="tab" onclick="showTab('saved')" id="tab-saved">Saved</div>
@@ -121,47 +187,37 @@
             if (tab === 'saved') loadSaved();
         }
 
-        function signalIcon(signal) {
-            if (signal > -50) return '&#9679;&#9679;&#9679;';
-            if (signal > -70) return '&#9679;&#9679;&#9675;';
+        function sigBars(s) {
+            if (s > -50) return '&#9679;&#9679;&#9679;';
+            if (s > -70) return '&#9679;&#9679;&#9675;';
             return '&#9679;&#9675;&#9675;';
         }
 
         async function doScan() {
             const btn = document.getElementById('scan-btn');
             const list = document.getElementById('network-list');
-            btn.disabled = true;
-            btn.textContent = 'Scanning...';
-            list.innerHTML = '<div class="status status-info"><span class="spinner"></span> Scanning...</div>';
-
+            btn.disabled = true; btn.textContent = 'Scanning...';
+            list.innerHTML = '<div class="status status-info"><span class="spinner"></span> Scanning nearby networks...</div>';
             try {
                 const res = await fetch('/scan');
                 const data = await res.json();
                 if (data.error) throw new Error(data.error);
-
                 list.innerHTML = '';
-                if (data.networks.length === 0) {
+                if (!data.networks.length) {
                     list.innerHTML = '<div class="status status-info">No networks found</div>';
                 } else {
                     data.networks.forEach(n => {
-                        const div = document.createElement('div');
-                        div.className = 'network' + (n.saved ? ' saved' : '');
-                        div.onclick = () => openModal(n.ssid);
-                        div.innerHTML = `
-                            <div class="network-info">
-                                <div class="network-ssid">${escHTML(n.ssid)}</div>
-                                <div class="network-meta">${n.security}${n.saved ? ' &bull; Saved' : ''}</div>
-                            </div>
-                            <div class="signal-bars">${signalIcon(n.signal)}</div>
-                        `;
-                        list.appendChild(div);
+                        const d = document.createElement('div');
+                        d.className = 'network' + (n.saved ? ' saved' : '');
+                        d.onclick = () => openModal(n.ssid);
+                        d.innerHTML = `<div class="network-info"><div class="network-ssid">${esc(n.ssid)}</div><div class="network-meta">${n.security}${n.saved ? ' &bull; Saved' : ''}</div></div><div class="signal">${sigBars(n.signal)}</div>`;
+                        list.appendChild(d);
                     });
                 }
             } catch (e) {
-                list.innerHTML = `<div class="status status-err">Scan failed: ${escHTML(e.message)}</div>`;
+                list.innerHTML = `<div class="status status-err">Scan failed: ${esc(e.message)}</div>`;
             }
-            btn.disabled = false;
-            btn.textContent = 'Scan for Networks';
+            btn.disabled = false; btn.textContent = 'Scan for Networks';
         }
 
         function openModal(ssid) {
@@ -173,59 +229,29 @@
             document.getElementById('connect-psk').focus();
         }
 
-        function closeModal() {
-            document.getElementById('connect-modal').classList.add('hidden');
-        }
+        function closeModal() { document.getElementById('connect-modal').classList.add('hidden'); }
 
         async function doConnect() {
             const psk = document.getElementById('connect-psk').value;
             const btn = document.getElementById('connect-btn');
-            const status = document.getElementById('connect-status');
-
-            btn.disabled = true;
-            btn.textContent = 'Connecting...';
-            status.className = 'status status-info';
-            status.innerHTML = '<span class="spinner"></span> Connecting to ' + escHTML(selectedSSID) + '...';
-            status.classList.remove('hidden');
-
+            const st = document.getElementById('connect-status');
+            btn.disabled = true; btn.textContent = 'Connecting...';
+            st.className = 'status status-info';
+            st.innerHTML = '<span class="spinner"></span> Connecting to ' + esc(selectedSSID) + '...';
+            st.classList.remove('hidden');
             try {
-                await fetch('/connect', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ssid: selectedSSID, psk: psk})
-                });
-
-                // Poll for result
+                await fetch('/connect', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ssid: selectedSSID, psk: psk}) });
                 for (let i = 0; i < 30; i++) {
                     await new Promise(r => setTimeout(r, 1000));
                     try {
                         const res = await fetch('/connect/status');
-                        const data = await res.json();
-                        if (data.success === true) {
-                            status.className = 'status status-ok';
-                            status.innerHTML = 'Connected! IP: ' + (data.ip || 'obtaining...');
-                            btn.textContent = 'Connected!';
-                            updateStatusBar(true, data.ssid, data.ip);
-                            return;
-                        } else if (data.success === false) {
-                            status.className = 'status status-err';
-                            status.innerHTML = 'Failed to connect: ' + (data.error || 'timeout');
-                            break;
-                        }
-                    } catch (e) {
-                        // Portal may be unreachable if wifi switched — this means success
-                        status.className = 'status status-ok';
-                        status.innerHTML = 'Connected! (portal no longer reachable)';
-                        btn.textContent = 'Connected!';
-                        return;
-                    }
+                        const d = await res.json();
+                        if (d.success === true) { st.className = 'status status-ok'; st.innerHTML = 'Connected! IP: ' + (d.ip || '...'); btn.textContent = 'Connected!'; showStatus(true, d.ssid, d.ip); return; }
+                        if (d.success === false) { st.className = 'status status-err'; st.innerHTML = 'Failed: ' + (d.error || 'timeout'); break; }
+                    } catch (e) { st.className = 'status status-ok'; st.innerHTML = 'Connected! (portal unreachable)'; btn.textContent = 'Connected!'; return; }
                 }
-            } catch (e) {
-                status.className = 'status status-err';
-                status.innerHTML = 'Error: ' + escHTML(e.message);
-            }
-            btn.disabled = false;
-            btn.textContent = 'Connect';
+            } catch (e) { st.className = 'status status-err'; st.innerHTML = 'Error: ' + esc(e.message); }
+            btn.disabled = false; btn.textContent = 'Connect';
         }
 
         async function loadSaved() {
@@ -235,55 +261,33 @@
                 const res = await fetch('/saved');
                 const data = await res.json();
                 list.innerHTML = '';
-                if (data.networks.length === 0) {
-                    list.innerHTML = '<div class="status status-info">No saved networks</div>';
-                } else {
-                    data.networks.forEach(n => {
-                        const div = document.createElement('div');
-                        div.className = 'saved-network';
-                        div.innerHTML = `
-                            <span>${escHTML(n.ssid)}</span>
-                            <button class="delete-btn" onclick="deleteSaved('${escHTML(n.ssid)}')">Delete</button>
-                        `;
-                        list.appendChild(div);
-                    });
-                }
-            } catch (e) {
-                list.innerHTML = `<div class="status status-err">Error: ${escHTML(e.message)}</div>`;
-            }
+                if (!data.networks.length) { list.innerHTML = '<div class="status status-info">No saved networks</div>'; return; }
+                data.networks.forEach(n => {
+                    const d = document.createElement('div');
+                    d.className = 'saved-item';
+                    d.innerHTML = `<span>${esc(n.ssid)}</span><button class="del-btn" onclick="delSaved('${esc(n.ssid)}')">Delete</button>`;
+                    list.appendChild(d);
+                });
+            } catch (e) { list.innerHTML = `<div class="status status-err">${esc(e.message)}</div>`; }
         }
 
-        async function deleteSaved(ssid) {
-            if (!confirm('Delete saved network "' + ssid + '"?')) return;
-            await fetch('/saved/delete', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ssid: ssid})
-            });
+        async function delSaved(ssid) {
+            if (!confirm('Delete "' + ssid + '"?')) return;
+            await fetch('/saved/delete', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ssid}) });
             loadSaved();
         }
 
-        function updateStatusBar(connected, ssid, ip) {
-            const bar = document.getElementById('status-bar');
-            if (connected) {
-                bar.className = 'status status-ok';
-                bar.innerHTML = 'Connected to ' + escHTML(ssid || '') + (ip ? ' (' + ip + ')' : '');
-            } else {
-                bar.className = 'status status-info';
-                bar.innerHTML = 'Not connected';
-            }
-            bar.classList.remove('hidden');
+        function showStatus(ok, ssid, ip) {
+            const b = document.getElementById('status-bar');
+            b.className = ok ? 'status status-ok' : 'status status-info';
+            b.innerHTML = ok ? 'Connected: ' + esc(ssid || '') + (ip ? ' (' + ip + ')' : '') : 'Not connected';
+            b.classList.remove('hidden');
         }
 
-        function escHTML(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+        function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
-        // Auto-scan on page load
         doScan();
-
-        // Check current status
-        fetch('/status').then(r => r.json()).then(d => {
-            if (d.connected) updateStatusBar(true, d.ssid, d.ip);
-        }).catch(() => {});
+        fetch('/status').then(r => r.json()).then(d => { if (d.connected) showStatus(true, d.ssid, d.ip); }).catch(() => {});
     </script>
 </body>
 </html>
