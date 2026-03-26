@@ -39,6 +39,12 @@ import json
 import random
 from PIL import Image
 import qrcode
+from utils import (
+    read_file, save_file, get_hostname, extract_number,
+    read_and_increment_photo_number, check_usb_drives,
+    convert_brightness, convert_exposure, get_battery,
+    get_charging, preform_crop, is_usb_drive, is_drive_writeable
+)
 
 global BATTERY
 interrupt_lock = threading.Lock()
@@ -62,54 +68,6 @@ if SIMULATE:
                 "photo_number": 1, "raws": True, "auto_upload": "ON"
             }, _f, indent=4)
 
-# Your provided functions for reading and saving JSON
-def read_file(path):
-    """function to read a dictionary file"""
-    try:
-        with open(path) as f:
-            data = json.load(f)
-            f.close()
-    except Exception as e:
-        print("ERROR:(read_file) No Data", e)
-        data = {}
-    return data
-
-
-def save_file(path, data):
-    """function to save data to a dictionary file"""
-    print("(save_file) Saving the Following Path: " + path)
-    print(json.dumps(data, indent=4))
-    try:
-        with open(path, 'w') as f:
-            json.dump(data, f, indent=4)
-            f.close()
-    except Exception as e:
-        print("ERROR:(save_file) No Data", e)
-
-# Function to get the capitalized hostname
-def get_hostname():
-    hostname = socket.gethostname()
-    return hostname.upper()
-
-# Function to read and increment the photo number
-
-
-def read_and_increment_photo_number(config):
-    try:
-        photo_number =  config["photo_number"]
-        if photo_number is None:
-            raise ValueError("Photo number not found in config")
-
-        config["photo_number"] = photo_number + 1
-        save_file(PIMSLO_CONFIG_FILE, config)
-        return photo_number
-
-    except Exception as e:
-        print("Error:", e)
-        # Return a random number within an appropriate range if there's an error
-        return random.randint(1, 999999)
-
-
 # Local Config File
 if SIMULATE:
     default_config = {
@@ -124,98 +82,7 @@ else:
     default_config = read_file('/home/pi/.config/PIMSLO/default-pimslo.conf')
 config = default_config
 
-def extract_number(file):
-    # Extract the numerical part of the filename
-    match = re.search(r'\d+', file)
-    return int(match.group()) if match else 0
 
-def get_window_id(get_window_id_command):
-    window_process = subprocess.Popen(get_window_id_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    window_id, error = window_process.communicate()
-    return window_id.strip()
-
-def is_usb_drive(partition):
-    try:
-        if 'usb' in partition.device or '/media/' in partition.mountpoint:
-            return True
-    except AttributeError:
-        pass
-    return False
-
-def is_drive_writeable(mountpoint):
-    test_file = os.path.join(mountpoint, "write_test.txt")
-    try:
-        with open(test_file, 'w') as f:
-            f.write('test')
-        os.remove(test_file)
-        return True
-    except:
-        return False
-
-def check_usb_drives():
-    partitions = psutil.disk_partitions()
-    for partition in partitions:
-        if is_usb_drive(partition):
-            if is_drive_writeable(partition.mountpoint):
-                return partition.mountpoint
-            else:
-                return
-
-def get_charging():
-    global CHARGING
-    output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
-    if(output):
-        if 'battery_charging: true' in output:
-            CHARGING = True
-        else:
-            CHARGING = False
-    else:
-        CHARGING = False
-
-def convert_brightness(value):
-    if value < 0.2:
-        return -1.0
-    elif value > 3.1:
-        return 1.0
-    else:
-        # Scale the value to be between -1 and 1
-        scaled_value = (value / 3.1) * 2 - 1
-        # Round to 1 decimal place
-        rounded_value = round(scaled_value, 1)
-        # Adjust to the nearest even tenth
-        adjusted_value = round(rounded_value * 5) / 5
-        return adjusted_value
-
-def convert_exposure(value):
-    if value < 0.2:
-        return 0
-    elif value > 3.1:
-        return 100
-    else:
-        return int((value / 3.1) * 100)
-    
-def get_battery():
-    global BATTERY
-    output = popen('echo "get battery" | nc 127.0.0.1 8423 -q 1').read()
-    if(output):
-        BATTERY = output.capitalize().strip("\n").split(" ")
-        
-        # Extract and convert the battery value to an integer
-        try:
-            battery_value = int(float(BATTERY[1]))
-        except ValueError:
-            return "Invalid Battery Value"
-
-        # Format and return
-        return f"BATTERY: {battery_value}%"
-    else:
-        return ""
-
-def preform_crop(args):
-    image_buffer, region, output_path = args
-    cropped = image_buffer.crop(region)
-    cropped.save(output_path, quality=100, subsampling=0)
-    
 class PIMSLO(threading.Thread):
     def __init__(self):
         super().__init__()
@@ -434,7 +301,7 @@ class PIMSLO(threading.Thread):
     
     # Function to create the filename
     def create_filename(self):
-        photo_number = read_and_increment_photo_number(self.config)
+        photo_number = read_and_increment_photo_number(self.config, PIMSLO_CONFIG_FILE)
         self.filename = f"{self.hostname}{photo_number:06}"
         print("Generated Filename:", self.filename)
         
@@ -1018,6 +885,7 @@ class PIMSLO(threading.Thread):
                 # When a panel is open, forward encoder movement to the panel
                 delta = self.current_value - self.previous_value
                 if delta != 0 and hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                    print(f"(rotary_encoder) Panel nav: delta={delta}")
                     self.window.signals.encoder_moved.emit(delta)
                 self.previous_value = self.current_value
                 return False
