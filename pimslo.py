@@ -42,6 +42,7 @@ import qrcode
 
 global BATTERY
 interrupt_lock = threading.Lock()
+processing_lock = threading.Lock()
 
 PIMSLO_CONFIG_FILE = '/home/pi/.config/PIMSLO/pimslo.conf'
 
@@ -743,21 +744,17 @@ class PIMSLO(threading.Thread):
             capture_time = round(time.time() - start_time, 2)
             print(f"(pic_preview) Capture time: {capture_time}s")
 
-            # Save references for background processing
-            _filename = self.filename
-            _pic_dir = self.pic_dir
-            _video_final_dir = self.video_final_dir
+            # Save context for background processing (avoid race with next capture)
+            ctx = {
+                'filename': self.filename,
+                'pic_dir': self.pic_dir,
+                'video_final_dir': self.video_final_dir,
+            }
 
             # Process in background thread — capture loop returns immediately
-            def _bg_process(img, fn, pd, vfd):
-                self.filename = fn
-                self.pic_dir = pd
-                self.video_final_dir = vfd
-                self.process_picture(img)
-
             bg = threading.Thread(
-                target=_bg_process,
-                args=(captured_image, _filename, _pic_dir, _video_final_dir),
+                target=self.process_picture,
+                args=(captured_image, ctx),
                 daemon=True
             )
             bg.start()
@@ -805,11 +802,14 @@ class PIMSLO(threading.Thread):
 
             self.allow_capture = False
             test_image = generate_test_image()
-            _fn = self.filename
-            _pd = self.pic_dir
-            _vfd = self.video_final_dir
+            ctx = {
+                'filename': self.filename,
+                'pic_dir': self.pic_dir,
+                'video_final_dir': self.video_final_dir,
+            }
             threading.Thread(
-                target=lambda: self.process_picture(test_image),
+                target=self.process_picture,
+                args=(test_image, ctx),
                 daemon=True
             ).start()
             print("(sim_capture) Processing queued, ready for next capture")
@@ -1072,7 +1072,7 @@ class PIMSLO(threading.Thread):
         for index, region in enumerate(regions, start=1):
             args.append((image_buffer, region, os.path.join(self.pic_dir, f"{self.filename}-{str(index).zfill(4)}.png")))
 
-        with Pool(4) as pool:
+        with Pool(2) as pool:  # Use 2 workers to leave CPU for camera preview
             pool.map(preform_crop, args)
 
 
@@ -1094,8 +1094,16 @@ class PIMSLO(threading.Thread):
         else:
             print("(upload_to_google_drive) Wi-Fi not connected. Skipping upload.")
     
-    def process_picture(self, image_buffer):
-        """Process a captured image: crop, create GIF, optionally upload."""
+    def process_picture(self, image_buffer, ctx=None):
+        """Process a captured image: crop, create GIF, optionally upload.
+
+        ctx: dict with 'filename', 'pic_dir', 'video_final_dir' for thread-safe
+             background processing. If None, falls back to self.* attributes.
+        """
+        filename = ctx['filename'] if ctx else self.filename
+        pic_dir = ctx['pic_dir'] if ctx else self.pic_dir
+        video_final_dir = ctx['video_final_dir'] if ctx else self.video_final_dir
+
         if not SIMULATE:
             subprocess.Popen("DISPLAY=:0 xset dpms force on", shell=True)
 
@@ -1104,7 +1112,7 @@ class PIMSLO(threading.Thread):
             self.window.signals.flash_requested.emit()
 
         self.green_led_on(0.1)
-        print("(process_picture) Starting image processing")
+        print(f"(process_picture) Starting: {filename}")
 
         # Create placeholder PNG immediately so gallery shows the item right away
         try:
@@ -1112,10 +1120,10 @@ class PIMSLO(threading.Thread):
             from PIL import ImageDraw
             draw = ImageDraw.Draw(placeholder)
             draw.text((380, 340), "Processing...", fill=(200, 50, 70))
-            draw.text((350, 370), self.filename, fill=(150, 150, 160))
-            placeholder_path = os.path.join(self.video_final_dir, f"{self.filename}.png")
+            draw.text((350, 370), filename, fill=(150, 150, 160))
+            placeholder_path = os.path.join(video_final_dir, f"{filename}.png")
             placeholder.save(placeholder_path)
-            print(f"(process_picture) Placeholder created: {placeholder_path}")
+            print(f"(process_picture) Placeholder: {placeholder_path}")
         except Exception as e:
             print(f"(process_picture) Placeholder failed: {e}")
 
@@ -1124,56 +1132,57 @@ class PIMSLO(threading.Thread):
 
         while retry_count < max_retries:
             try:
-                # Step 1: Crop
-                print("(process_picture) Cropping picture")
-                start_time = time.time()
-                self.crop_picture(image_buffer)
-                print(f"(process_picture) Crop: {round(time.time()-start_time, 2)}s")
+                # Acquire lock — crop_picture and create_gif read from self.*
+                with processing_lock:
+                    self.filename = filename
+                    self.pic_dir = pic_dir
+                    self.video_final_dir = video_final_dir
 
-                # Create 2x2 grid preview PNG for gallery (small size for fast loading)
-                try:
-                    quad_paths = [os.path.join(self.pic_dir, f"{self.filename}-{i:04d}.png") for i in range(1, 5)]
-                    if all(os.path.exists(p) for p in quad_paths):
-                        imgs = [Image.open(p) for p in quad_paths]
-                        # Resize each quadrant to 480x360 before stitching
-                        thumb_w, thumb_h = 480, 360
-                        thumbs = [img.resize((thumb_w, thumb_h), Image.LANCZOS) for img in imgs]
-                        grid = Image.new('RGB', (thumb_w * 2, thumb_h * 2))
-                        grid.paste(thumbs[0], (0, 0))
-                        grid.paste(thumbs[1], (thumb_w, 0))
-                        grid.paste(thumbs[2], (0, thumb_h))
-                        grid.paste(thumbs[3], (thumb_w, thumb_h))
-                        preview_path = os.path.join(self.video_final_dir, f"{self.filename}.png")
-                        grid.save(preview_path, quality=80)
-                        print(f"(process_picture) Grid preview saved: {preview_path} ({os.path.getsize(preview_path)//1024}KB)")
-                except Exception as e:
-                    print(f"(process_picture) Grid preview failed: {e}")
+                    # Step 1: Crop
+                    print(f"(process_picture) Cropping {filename}")
+                    start_time = time.time()
+                    self.crop_picture(image_buffer)
+                    print(f"(process_picture) Crop: {round(time.time()-start_time, 2)}s")
 
-                # GIF creation step
+                    # Create 2x2 grid preview PNG for gallery
+                    try:
+                        quad_paths = [os.path.join(pic_dir, f"{filename}-{i:04d}.png") for i in range(1, 5)]
+                        if all(os.path.exists(p) for p in quad_paths):
+                            imgs = [Image.open(p) for p in quad_paths]
+                            thumb_w, thumb_h = 480, 360
+                            thumbs = [img.resize((thumb_w, thumb_h), Image.LANCZOS) for img in imgs]
+                            grid = Image.new('RGB', (thumb_w * 2, thumb_h * 2))
+                            grid.paste(thumbs[0], (0, 0))
+                            grid.paste(thumbs[1], (thumb_w, 0))
+                            grid.paste(thumbs[2], (0, thumb_h))
+                            grid.paste(thumbs[3], (thumb_w, thumb_h))
+                            preview_path = os.path.join(video_final_dir, f"{filename}.png")
+                            grid.save(preview_path, quality=80)
+                            print(f"(process_picture) Grid preview: {os.path.getsize(preview_path)//1024}KB")
+                    except Exception as e:
+                        print(f"(process_picture) Grid preview failed: {e}")
 
-                # Step 2: Create GIF
-                self.green_led_on(0.3)
-                print("(process_picture) Creating GIF")
-                start_time = time.time()
-                self.create_gif()
-                print(f"(process_picture) GIF: {round(time.time()-start_time, 2)}s")
+                    # Step 2: Create GIF
+                    self.green_led_on(0.3)
+                    print(f"(process_picture) Creating GIF for {filename}")
+                    start_time = time.time()
+                    self.create_gif()
+                    print(f"(process_picture) GIF: {round(time.time()-start_time, 2)}s")
 
-                # Check GIF was created
-                if not os.path.exists(self.gif_path) or os.path.getsize(self.gif_path) == 0:
-                    raise Exception("GIF file was not created or is empty")
+                    gif_path = os.path.join(video_final_dir, f"{filename}.gif")
+                    if not os.path.exists(gif_path) or os.path.getsize(gif_path) == 0:
+                        raise Exception(f"GIF not created: {gif_path}")
 
-                self.green_led_on(0.8)
-
-                # Done
+                    self.green_led_on(0.8)
+                    print(f"(process_picture) Complete: {filename}")
 
                 break  # Success
 
             except Exception as e:
                 retry_count += 1
-                print(f"(process_picture) Error (attempt {retry_count}/{max_retries}): {e}")
+                print(f"(process_picture) Error ({retry_count}/{max_retries}): {e}")
                 if retry_count >= max_retries:
-                    print("(process_picture) Max retries reached")
-                    pass
+                    print(f"(process_picture) Max retries for {filename}")
 
         # Auto-upload if enabled
         if config.get("auto_upload") == "ON" and self.internet_status:
