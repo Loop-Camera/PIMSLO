@@ -1,3 +1,16 @@
+# Pipeline Context (MARISOL.md)
+
+# MARISOL.md — Pipeline Context for PIMSLO
+
+## Pipeline History
+- *2026-03-18* — Implement: ## Summary
+
+I'\''ve successfully implemented a comprehensive rewrite of `manual-gif.py` with modern fea
+
+
+
+---
+
 # CLAUDE.md
 
 This file provides comprehensive guidance to Claude Code (claude.ai/code) when working with the PIMSLO codebase. PIMSLO (Pi Powered Nimslo) is a sophisticated stereoscopic camera device that creates 3D-looking GIFs and videos using 4 camera lenses.
