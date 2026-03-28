@@ -30,6 +30,16 @@ import json
 import random
 from PIL import Image
 import qrcode
+<<<<<<< Updated upstream
+=======
+from utils import (
+    read_file, save_file, get_hostname, extract_number,
+    read_and_increment_photo_number, check_usb_drives,
+    convert_brightness, convert_exposure, get_battery,
+    get_charging, preform_crop, is_usb_drive, is_drive_writeable
+)
+from wifi import wifi_manager
+>>>>>>> Stashed changes
 
 global BATTERY
 interrupt_lock = threading.Lock()
@@ -1535,9 +1545,9 @@ class PIMSLO(threading.Thread):
                 interrupted = self.interrupt
             # Check the state of the environment
             if (not interrupted):
-                gw = os.popen("ip -4 route show default").read().split()
-                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                # Use wifi_manager for more reliable WiFi status checking
                 try:
+<<<<<<< Updated upstream
                     s.connect((gw[2], 0))
                     self.host = socket.gethostname()
                     self.ip_address = s.getsockname()[0]
@@ -1552,13 +1562,34 @@ class PIMSLO(threading.Thread):
                     f'(wifi_check) HOTSPOT DISABLED ❌')
                     self.wifi_status_button = PushButton(self.top_menu, text="Wifi: OFF", grid=[5, 1], width=12, height=2, command=None)
                     self.wifi_status_button.text_color = "white"
+=======
+                    self.ip_address = wifi_manager.get_ip_address()
+                    self.ssid = wifi_manager.get_current_ssid()
+                    self.wifi_status = wifi_manager.is_connected()
+                    
+                    if self.wifi_status and self.ip_address:
+                        self.host = socket.gethostname()
+                        print(f'(wifi_check) WiFi connected: {self.ip_address}')
+                        if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                            self.window.signals.wifi_updated.emit("WiFi: ON")
+                    else:
+                        print(f'(wifi_check) WiFi disconnected')
+                        if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                            self.window.signals.wifi_updated.emit("WiFi: OFF")
+                except Exception as e:
+                    print(f'(wifi_check) Error checking WiFi: {e}')
+                    self.wifi_status = False
+                    if hasattr(self, 'window') and hasattr(self.window, 'signals'):
+                        self.window.signals.wifi_updated.emit("WiFi: OFF")
+            # Check internet connectivity
+>>>>>>> Stashed changes
             try:
-                response = urllib.request.urlopen('http://www.google.com')
+                response = urllib.request.urlopen('http://www.google.com', timeout=5)
                 self.internet_status = True
-                print(f'(wifi_check) WiFi ✅{time.strftime("%Y%m%d_%H%M%S")}')
+                print(f'(wifi_check) Internet ✅{time.strftime("%Y%m%d_%H%M%S")}')
             except Exception as e:
                 print(
-                    f'(wifi_check) WiFi ❌{time.strftime("%Y%m%d_%H%M%S")}')
+                    f'(wifi_check) Internet ❌{time.strftime("%Y%m%d_%H%M%S")}')
                 print("Internet Not Connected")
                 self.internet_status = False
             time.sleep(45)
