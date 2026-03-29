@@ -114,6 +114,48 @@ To create an MP4 from a GIF:
 ffmpeg -hide_banner -loglevel error -stream_loop 9 -i {INPUT}.gif -c:v libx264 -crf 18 -pix_fmt yuv420p {OUTPUT}.mp4
 ```
 
+### API Usage
+
+For programmatic use, import `manual-gif.py` and use the main API:
+
+```python
+from manual_gif import create_stereoscopic_gif, GIFConversionError
+
+try:
+    result = create_stereoscopic_gif(
+        input_image='capture.png',
+        output_gif='output.gif',
+        output_mp4='output.mp4',
+        parallax_strength=0.2,
+        gif_framerate=4,
+        gif_loop_count=8
+    )
+    print(f"GIF: {result['gif_path']}")
+    print(f"MP4: {result['mp4_path']}")
+except GIFConversionError as e:
+    print(f"Error: {e}")
+```
+
+Available parameters:
+- `input_image`: Path to input PNG/JPEG (required)
+- `output_gif`: Output GIF path (default: input_stereo.gif)
+- `output_mp4`: Optional MP4 output path
+- `output_dir`: Directory for intermediate cropped images
+- `parallax_strength`: Depth effect 0.0–1.0 (default: 0.2)
+- `gif_framerate`: Frames per second 1–30 (default: 4)
+- `gif_loop_count`: Loop iterations, -1 for infinite (default: 8)
+- `mp4_loop_count`: MP4 loop iterations (default: 9)
+
+The function returns a dict with `gif_path`, `mp4_path`, `images_dir`, and `cropped_images`.
+
+Custom exceptions:
+- `GIFConversionError`: Raised for all conversion failures with descriptive messages
+
+Validation functions:
+- `validate_ffmpeg_available()`: Check FFmpeg is installed
+- `validate_input_file(path)`: Verify file exists and is readable
+- `validate_directory(path)`: Verify directory exists and is writable
+
 ## Configuration
 
 PIMSLO settings can be configured via the `pimslo.conf` file located at `~/.config/PIMSLO/pimslo.conf`. Available settings include:
