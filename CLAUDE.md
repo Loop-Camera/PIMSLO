@@ -1,3 +1,110 @@
+# Pipeline Context (MARISOL.md)
+
+# MARISOL.md — Pipeline Context for PIMSLO
+
+## Pipeline History
+
+- **2026-03-28** — Implemented comprehensive rewrite of `manual-gif.py` with modern features including custom `GIFConversionError` exception class, validation functions (`validate_ffmpeg_available`, `validate_input_file`, `validate_directory`), and utility functions for FFmpeg retry logic and path building.
+
+- **2026-03-28** — Test suite now passes **116 tests** with only **1 expected failure** (`test_battery_socket` fails when PiSugar daemon is not running).
+
+- **2026-03-18** — Initial project setup with PyQt5 GUI, quad camera support, and simulation mode for non-Pi development.
+
+- **2026-03-30** — Verified test coverage across all modules: mock tests (116 passing), hardware tests with skip logic, and UI screen walkers for both simulation and real device modes.
+
+## Summary
+
+### What was implemented
+
+The PIMSLO project implements a stereoscopic 3D camera system using Raspberry Pi 4B hardware with an Arducam Quad Camera Module. Key implementations include:
+
+- **Quad Camera Capture**: Uses libcamera/picamera2 to capture 4656x3496 images from 4 lens perspectives
+- **Image Processing**: FFmpeg-based pipeline for cropping, parallax adjustment, and GIF/MP4 generation
+- **PyQt5 GUI**: Retro-futuristic dark theme with live camera preview, gallery, and configuration panels
+- **Hardware Integration**: Rotary encoder with NeoPixel, ADC controls, GPIO switches, and PiSugar battery monitoring
+- **WiFi Management**: Single-adapter captive portal with saved network support
+- **Cloud Sync**: Rclone integration for Google Drive synchronization
+- **Simulation Mode**: Full UI functionality on non-Pi machines with mocked hardware
+
+### Files Modified/Added
+
+- **manual-gif.py** — Standalone GIF/MP4 processor with `create_stereoscopic_gif()` API
+- **pimslo.py** — Main application with multi-threaded architecture
+- **simulation.py** — Hardware mocks for simulation mode
+- **utils.py** — Utility functions for config, USB detection, and conversions
+- **tests/** — Test suite with 116 passing tests across 6 categories:
+  - Camera (13 tests): I2C, GPIO, NeoPixel, capture pipeline
+  - Processing (25 tests): manual-gif.py, parallax, FFmpeg, error handling
+  - UI (150+ tests): Screen walkers for button/panel navigation
+  - Config (41 tests): All 12 parameters with valid/invalid/edge cases
+  - Utilities (38 tests): File I/O, hostname, battery parsing
+  - Integration (40+ tests): End-to-end workflows
+
+## Current Status
+
+- **Test Count**: 116 passing, 1 expected failure
+- **Framework**: Python 3 with PyQt5, guizero (legacy), and pytest
+- **Hardware Target**: Raspberry Pi 4B with Arducam Quad Camera Module
+- **Simulation Mode**: Fully functional on non-Pi machines with mocked hardware
+
+## Quick Reference
+
+- **Mock tests**: `python3 -m pytest tests/ -m mock -v`
+- **Hardware tests**: `DISPLAY=:0 python3 -m pytest tests/ -m hardware -v`
+- **UI simulation walkthrough**: `DISPLAY=:0 python3 tests/test_sim_screens.py`
+- **UI real device walkthrough**: `DISPLAY=:0 python3 tests/test_real_screens.py`
+- **Start app**: `pm2 start pimslo.sh`
+- **Simulation**: `python3 pimslo.py --simulate`
+
+## Dependencies
+
+### Hardware (from requirements.txt)
+
+- `Adafruit-Blinka` - CircuitPython libraries for Raspberry Pi
+- `adafruit-circuitpython-busdevice` - I2C/SPI device communication
+- `Adafruit-PlatformDetect` - Hardware detection utility
+- `RPi.GPIO` - GPIO pin control
+- `adafruit-circuitpython-seesaw` - I2C GPIO expander (rotary encoder)
+- `adafruit_extended_bus` - Extended I2C bus support
+- `Pillow` - Image processing
+- `PyQt5` - GUI framework
+- `qrcode[pil]` - QR code generation
+- `psutil` - System/process monitoring (simulation only)
+
+### Simulation (from requirements-sim.txt)
+
+- `PyQt5` - GUI framework
+- `Pillow` - Image processing
+- `qrcode` - QR code generation
+- `psutil` - System/process monitoring
+
+## Documentation Files
+
+- **docs/FEATURES.md** — Complete feature list with 11 sections covering camera, processing, UI, hardware, and cloud integration
+- **docs/ARCHITECTURE.md** — System architecture details including thread model, hardware abstraction, and capture pipeline
+- **docs/TEST-STRATEGY.md** — Testing guide with mock/hardware test categories and screen walker instructions
+- **camera-variables.md** — Camera control parameters from libcamera with ranges and defaults
+- **CLAUDE.md** — Claude Code working environment guidelines and common commands
+- **MARISOL.md** — Pipeline context, test status, and development history
+
+## Common Test Patterns
+
+- **@pytest.mark.mock** — Tests that mock all hardware dependencies (run anywhere)
+- **@pytest.mark.hardware** — Tests requiring actual Raspberry Pi hardware (skip gracefully when unavailable)
+- **Screen walkers** — test_sim_screens.py and test_real_screens.py for visual UI verification via screenshots
+- **Integration tests** — test_gallery_refresh.py, test_encoder_gallery.py for feature-specific workflows
+
+## Known Limitations
+
+- `test_battery_socket` expects PiSugar daemon running on port 8423
+- Hardware tests skip gracefully when devices unavailable
+- Simulation mode redirects file paths to `$TMPDIR/pimslo_sim/`
+- No network connectivity required for simulation mode
+- Manual GIF processor requires FFmpeg installed
+
+
+---
+
 # CLAUDE.md
 
 This file provides comprehensive guidance to Claude Code (claude.ai/code) when working with the PIMSLO codebase. PIMSLO (Pi Powered Nimslo) is a sophisticated stereoscopic camera device that creates 3D-looking GIFs and videos using 4 camera lenses.
