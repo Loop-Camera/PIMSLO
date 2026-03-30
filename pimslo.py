@@ -30,6 +30,15 @@ import json
 import random
 from PIL import Image
 import qrcode
+<<<<<<< Updated upstream
+=======
+from utils import (
+    read_file, save_file, get_hostname, extract_number,
+    read_and_increment_photo_number, check_usb_drives,
+    convert_brightness, convert_exposure, get_battery,
+    get_charging, perform_crop, is_usb_drive, is_drive_writeable
+)
+>>>>>>> Stashed changes
 
 global BATTERY
 interrupt_lock = threading.Lock()
