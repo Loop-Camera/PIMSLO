@@ -49,6 +49,7 @@ class PimsloMainWindow(QMainWindow):
         self.setStyleSheet(STYLESHEET)
 
         if not self.simulate:
+            self.resize(800, 480)
             self.showFullScreen()
             self.setCursor(QCursor(Qt.BlankCursor))
         else:
